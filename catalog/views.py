@@ -1,5 +1,7 @@
+from collections import Counter
+
 from django.core.exceptions import ValidationError
-from django.db.models import Count
+from django.db.models import Count, Prefetch, Q
 from django.shortcuts import get_object_or_404, redirect
 from django.utils.decorators import method_decorator
 from django.views.decorators.http import require_POST
@@ -9,7 +11,7 @@ from accounts.permissions import RoleRequiredMixin
 
 from .access import mark_locked, visible
 from .demo import SECTION_ORDER
-from .models import Exam, MockPack, Question, Section, Tag
+from .models import Exam, MockPack, MockPackItem, Question, Section, Tag
 
 SECTION_LABELS = dict(Section.choices)
 
@@ -40,6 +42,7 @@ def practice_sections(exam, request):
         qtypes = list(exam.question_types.filter(section=section).order_by("pk"))
         for qt in qtypes:
             qt.question_count = counts.get(qt.pk, 0)
+        qtypes = [qt for qt in qtypes if qt.question_count]
         if qtypes:
             sections.append(
                 {"code": section, "label": SECTION_LABELS[section], "qtypes": qtypes}
@@ -48,28 +51,33 @@ def practice_sections(exam, request):
 
 
 def labelled_plan(pack):
-    item_counts = dict(
-        pack.items.values("section_code")
-        .annotate(n=Count("id"))
-        .values_list("section_code", "n")
-    )
+    counts = Counter(i.section_code for i in pack.items.all())
     plan = pack.section_plan()
     for row in plan:
         row["label"] = SECTION_LABELS.get(row["section"], row["section"])
-        row["sets"] = item_counts.get(row["section"], 0)
+        row["sets"] = counts.get(row["section"], 0)
     return plan
+
+
+def with_plans(packs):
+    """Load everything `section_plan` needs up front (no query per mock)."""
+    return packs.select_related("exam").prefetch_related(
+        "sections",
+        "exam__section_timings",
+        Prefetch("items", MockPackItem.objects.only("pack_id", "section_code")),
+    )
 
 
 def exam_packs(exam, request):
     packs = visible(exam.mock_packs.annotate(item_count=Count("items")), request)
-    return with_totals(mark_locked(request, packs.order_by("-is_free", "title")))
+    return with_totals(
+        mark_locked(request, with_plans(packs).order_by("-is_free", "title"))
+    )
 
 
 def with_totals(packs):
     for pack in packs:
-        pack.total_sec = sum(
-            r["duration_sec"] + r["extra_sec"] for r in pack.section_plan()
-        )
+        pack.total_sec = pack.total_seconds
     return packs
 
 
@@ -85,7 +93,11 @@ class ExamListView(RoleRequiredMixin, TemplateView):
         context = super().get_context_data(**kwargs)
         exams = list(
             Exam.objects.filter(is_active=True).annotate(
-                type_count=Count("question_types")
+                type_count=Count(
+                    "question_types",
+                    filter=Q(question_types__questions__is_active=True),
+                    distinct=True,
+                )
             )
         )
         for exam in exams:
@@ -166,7 +178,9 @@ class MockListView(ExamMixin, TemplateView):
         context.update(
             exam=exam,
             packs=with_totals(
-                mark_locked(self.request, packs.order_by("-is_free", "title"))
+                mark_locked(
+                    self.request, with_plans(packs).order_by("-is_free", "title")
+                )
             ),
             free_chip=_chip(self.request, "free", "1", "Free only"),
         )

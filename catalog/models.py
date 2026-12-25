@@ -6,6 +6,8 @@ from django.db import models
 
 from core.models import TimeStampedModel
 
+FALLBACK_SECTION_SEC = 1800
+
 
 class Section(models.TextChoices):
     SPEAKING = "speaking", "Speaking"
@@ -19,6 +21,7 @@ class PracticeMode(models.TextChoices):
     FULL_MOCK = "full_mock", "Full mock"
     SECTION = "section", "Section-wise"
     QUESTION = "question", "Question-wise"
+    ADAPTIVE = "adaptive", "Smart practice"
 
 
 class Exam(TimeStampedModel):
@@ -363,26 +366,39 @@ class MockPack(TimeStampedModel):
         return self.title
 
     def section_plan(self):
-        """Effective timing per section: pack override, else exam default."""
+        """Effective timing per section: this mock's setting, else the exam standard.
+
+        Every section that has questions is always included, so changing one
+        section's time can never drop the others from the test.
+        """
         defaults = {t.section: t for t in self.exam.section_timings.all()}
-        overrides = list(self.sections.all())
-        if overrides:
-            pairs = [(s.section, s.duration_sec) for s in overrides]
-        else:
-            pairs = [(section, None) for section in defaults]
+        custom = {s.section: s for s in self.sections.all()}
+        used = {i.section_code for i in self.items.all()}  # prefetched in lists
         plan = []
-        for section, override in pairs:
-            default = defaults.get(section)
+        for section in used or {*defaults, *custom}:
+            default, own = defaults.get(section), custom.get(section)
+            base = default.duration_sec if default else FALLBACK_SECTION_SEC
+            base_extra = default.extra_sec if default else 0
+            seconds = own.duration_sec if own and own.duration_sec else base
+            extra = own.extra_sec if own and own.extra_sec is not None else base_extra
             plan.append(
                 {
                     "section": section,
-                    "duration_sec": override
-                    or (default.duration_sec if default else 0),
-                    "extra_sec": default.extra_sec if default else 0,
-                    "is_override": bool(override),
+                    "duration_sec": seconds,
+                    "extra_sec": extra,
+                    "standard_sec": base,
+                    "standard_extra_sec": base_extra,
+                    "is_override": (seconds, extra) != (base, base_extra),
+                    "_order": (own.order if own and own.order else None)
+                    or (default.order if default else 99),
                 }
             )
+        plan.sort(key=lambda r: (r.pop("_order"), r["section"]))
         return plan
+
+    @property
+    def total_seconds(self):
+        return sum(r["duration_sec"] + r["extra_sec"] for r in self.section_plan())
 
 
 class MockPackSection(models.Model):
@@ -394,7 +410,10 @@ class MockPackSection(models.Model):
     section = models.CharField(max_length=10, choices=Section.choices)
     order = models.PositiveSmallIntegerField(default=0)
     duration_sec = models.PositiveIntegerField(
-        null=True, blank=True, help_text="Empty = exam default timing."
+        null=True, blank=True, help_text="Seconds. Empty = exam standard."
+    )
+    extra_sec = models.PositiveIntegerField(
+        null=True, blank=True, help_text="Review seconds. Empty = exam standard."
     )
 
     class Meta:
@@ -469,3 +488,52 @@ class StudyAid(TimeStampedModel):
 
     def __str__(self):
         return self.title
+
+
+class PortalSettings(models.Model):
+    """One row of site-wide practice settings, edited in the admin."""
+
+    class SpeechToText(models.TextChoices):
+        OFF = "off", "Off (acoustic analysis only)"
+        ON_DEVICE = "on_device", "On device only (audio never leaves the computer)"
+        BROWSER = "browser", "Browser service (may send audio to the browser maker)"
+
+    speech_to_text = models.CharField(
+        max_length=12,
+        choices=SpeechToText.choices,
+        default=SpeechToText.ON_DEVICE,
+        help_text="Lets spoken words be checked against the task. Uses the "
+        "student's own browser; no paid service or API key.",
+    )
+    read_aloud = models.BooleanField(
+        "read-aloud buttons",
+        default=True,
+        help_text="Browser voice for passages in practice, examiner questions "
+        "and answer review. Never available for reading passages in a mock.",
+    )
+    smart_minutes = models.PositiveSmallIntegerField(
+        "smart practice length (minutes)",
+        default=20,
+        validators=[MinValueValidator(5), MaxValueValidator(120)],
+    )
+    target_success = models.PositiveSmallIntegerField(
+        "target success rate (%)",
+        default=70,
+        validators=[MinValueValidator(50), MaxValueValidator(95)],
+        help_text="Smart practice picks questions a student should get right "
+        "about this often. Lower is harder.",
+    )
+
+    class Meta:
+        verbose_name = verbose_name_plural = "practice settings"
+
+    def __str__(self):
+        return "Practice settings"
+
+    def save(self, *args, **kwargs):
+        self.pk = 1
+        super().save(*args, **kwargs)
+
+    @classmethod
+    def load(cls):
+        return cls.objects.filter(pk=1).first() or cls(pk=1)

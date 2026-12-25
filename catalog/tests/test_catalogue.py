@@ -39,7 +39,8 @@ class SeedDemoTests(TestCase):
                 for qtype in exam.question_types.all():
                     self.assertGreaterEqual(qtype.questions.count(), 3, qtype)
                 for pack in exam.mock_packs.all():
-                    self.assertEqual(pack.items.count(), exam.question_types.count())
+                    used = pack.items.values("question__question_type").distinct()
+                    self.assertEqual(used.count(), exam.question_types.count())
                     self.assertFalse(pack.items.exclude(question__exam=exam).exists())
         engines = set(QuestionType.objects.values_list("engine", flat=True))
         self.assertTrue(set(QuestionType.Engine.values) <= engines | {"other"})
@@ -98,10 +99,10 @@ class CatalogueViewTests(TestCase):
         predicted = self.client.get(url, {"prediction": "1"}).context["questions"]
         self.assertTrue(predicted and all(q.is_prediction for q in predicted))
         self.assertEqual(
-            len(self.client.get(url, {"difficulty": "2"}).context["questions"]), 1
+            len(self.client.get(url, {"difficulty": "3"}).context["questions"]), 1
         )
         self.assertEqual(
-            len(self.client.get(url, {"topic": "education"}).context["questions"]), 1
+            len(self.client.get(url, {"topic": "economy"}).context["questions"]), 1
         )
         for bogus in (
             {"difficulty": "abc"},
@@ -229,25 +230,16 @@ class IeltsSeedTests(TestCase):
         self.assertEqual(pack.section_plan()[1]["duration_sec"], 3000)
         qtype.refresh_from_db()
         self.assertEqual(qtype.default_time_sec, 2000)
-        MockPackSection.objects.create(
-            pack=pack, section="writing", order=0, duration_sec=1800
-        )
-        MockPackSection.objects.create(pack=pack, section="speaking", order=1)
+        MockPackSection.objects.create(pack=pack, section="writing", duration_sec=1800)
+        plan = pack.section_plan()
+        # Changing one section must keep the other three in the test.
         self.assertEqual(
-            pack.section_plan(),
+            [(r["section"], r["duration_sec"], r["is_override"]) for r in plan],
             [
-                {
-                    "section": "writing",
-                    "duration_sec": 1800,
-                    "extra_sec": 0,
-                    "is_override": True,
-                },
-                {
-                    "section": "speaking",
-                    "duration_sec": 840,
-                    "extra_sec": 0,
-                    "is_override": False,
-                },
+                ("listening", 1800, False),
+                ("reading", 3000, False),
+                ("writing", 1800, True),
+                ("speaking", 840, False),
             ],
         )
 

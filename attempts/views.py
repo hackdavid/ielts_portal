@@ -3,7 +3,7 @@ import time
 
 from django.contrib.auth.decorators import login_required
 from django.core.files.base import ContentFile
-from django.http import FileResponse, Http404, JsonResponse
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.utils import timezone
@@ -11,15 +11,17 @@ from django.views.decorators.http import require_GET, require_POST
 from django.views.generic import TemplateView
 
 from accounts.permissions import RoleRequiredMixin
-from catalog.models import Asset
+from catalog.models import Asset, PortalSettings
+from core.files import ranged_response
 from scoring import presentation
 from scoring.models import ScoreBreakdown
+from scoring.productive import clean_transcript
 
 from . import services
 from .models import Attempt
-from .rendering import build
+from .rendering import build_all
 
-MAX_AUDIO_BYTES = 10 * 1024 * 1024
+MAX_AUDIO_BYTES = 14 * 1024 * 1024  # five minutes of 16 kHz WAV
 AUDIO_TYPES = ("audio/", "video/webm")
 
 
@@ -72,7 +74,9 @@ class PlayView(AttemptMixin, TemplateView):
             return redirect("attempts:done", attempt.pk)
         if services.needs_mic_check(attempt):
             return redirect("attempts:mic_check", attempt.pk)
-        items = [build(i) for i in services.current_items(attempt)]
+        items = build_all(services.current_items(attempt))
+        open_mode = attempt.mode in services.OPEN_MODES
+        portal = PortalSettings.load()
         rows = services.sections(attempt)
         index = services.section_index(attempt)
         context = self.get_context_data(
@@ -84,6 +88,10 @@ class PlayView(AttemptMixin, TemplateView):
             is_last=index == len(rows) - 1,
             clock=_clock(attempt),
             listening=attempt.config_snapshot.get("listening", {}),
+            linear=attempt.exam.kind == "pte" and attempt.mode == "full_mock",
+            open_mode=open_mode,
+            read_aloud=portal.read_aloud,
+            speech_to_text=portal.speech_to_text,
             reading_split=rows[index]["section"] == "reading"
             and any(i["passage"] for i in items),
         )
@@ -96,7 +104,7 @@ def next_section(request, pk):
     attempt = services.sync_clock(_own(request, pk))
     if attempt.status == Attempt.Status.IN_PROGRESS:
         expected = request.POST.get("section_index")
-        if expected is None or int(expected) == services.section_index(attempt):
+        if expected in (None, str(services.section_index(attempt))):
             services.advance(attempt)
     if attempt.status == Attempt.Status.IN_PROGRESS:
         return redirect("attempts:play", attempt.pk)
@@ -132,6 +140,8 @@ class DoneView(AttemptMixin, TemplateView):
                 overall=presentation.overall_text(breakdown),
                 section_rows=presentation.section_rows(breakdown),
                 trait_rows=presentation.trait_rows(breakdown),
+                practice=presentation.practice_summary(attempt),
+                priorities=presentation.priorities(attempt),
             )
         return self.render_to_response(context)
 
@@ -145,7 +155,10 @@ class ReviewView(AttemptMixin, TemplateView):
             return redirect("attempts:done", attempt.pk)
         return self.render_to_response(
             self.get_context_data(
-                attempt=attempt, items=presentation.review_items(attempt)
+                attempt=attempt,
+                items=presentation.review_items(attempt),
+                read_aloud=PortalSettings.load().read_aloud,
+                notes=attempt.feedback_notes.select_related("author__profile"),
             )
         )
 
@@ -190,6 +203,10 @@ def api_save(request, pk, order):
     if not isinstance(response, dict) or len(request.body) > 200_000:
         return JsonResponse({"error": "Invalid response."}, status=400)
     now = timezone.now()
+    if item.audio_id:  # a page-level save must not drop the recording's data
+        old = item.response or {}
+        kept = {k: old[k] for k in ("recorded", "transcript") if k in old}
+        response = {**response, **kept}
     item.response = response
     item.started_at = item.started_at or now
     item.save(update_fields=["response", "started_at", "updated_at"])
@@ -231,20 +248,30 @@ def api_audio(request, pk, order):
         "audio/mp4": "m4a",
         "audio/mpeg": "mp3",
         "audio/wav": "wav",
+        "audio/x-wav": "wav",
+        "audio/wave": "wav",
     }
     name = f"{item.attempt_id}-{item.order}.{ext.get(content_type, 'webm')}"
     asset = Asset(
         kind=Asset.Kind.AUDIO,
+        role=Asset.Role.RECORDING,
         tenant=item.attempt.tenant,
         content_type=content_type,
         meta={"attempt": str(item.attempt_id), "order": item.order, "private": True},
     )
     asset.file.save(f"recordings/{name}", ContentFile(upload.read()), save=False)
     asset.save()
+    previous = item.audio
     item.audio = asset
-    item.response = {**(item.response or {}), "recorded": True}
+    item.response = {
+        "recorded": True,
+        "transcript": clean_transcript(request.POST.get("transcript")),
+    }
     item.started_at = item.started_at or timezone.now()
     item.save(update_fields=["audio", "response", "started_at", "updated_at"])
+    if previous is not None:  # re-recorded: don't keep the old voice file
+        previous.file.delete(save=False)
+        previous.delete()
     url = reverse("attempts:recording", args=[item.attempt_id, item.order])
     return JsonResponse({"ok": True, "asset_id": str(asset.pk), "url": url})
 
@@ -267,6 +294,4 @@ def recording(request, pk, order):
     )
     if not item.audio_id:
         raise Http404
-    return FileResponse(
-        item.audio.file.open("rb"), content_type=item.audio.content_type
-    )
+    return ranged_response(request, item.audio.file, item.audio.content_type)

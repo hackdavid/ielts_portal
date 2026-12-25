@@ -31,6 +31,16 @@ class ScoreBreakdown(TimeStampedModel):
         null=True, blank=True, help_text="Super Admin only."
     )
 
+    @property
+    def average_percent(self):
+        """Mean mark per item, shown for practice that has no exam score."""
+        shares = [
+            i["band"] / 9 * 100 if i.get("band") is not None else i["scaled"]
+            for i in self.items_summary or []
+            if i.get("max_raw") and not i.get("excluded")
+        ]
+        return round(sum(shares) / len(shares)) if shares else 0
+
     def __str__(self):
         return f"Score for {self.attempt_id}: {self.overall}"
 

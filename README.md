@@ -4,22 +4,24 @@ PTE + IELTS practice portal — Django 5.2, Django Templates, Tailwind CSS, Alpi
 
 ## Quick start: set up and run
 
-Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/) (no pip needed).
+Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/).
 
 ```bash
-git clone https://github.com/hackdavid/ielts_portal.git && cd ielts_portal
-uv run python scripts/setup_demo_data.py   # demo db + media + migrate; skips what's already done
+uv run python scripts/setup_demo_data.py   # database, questions, stored media, demo logins
 uv run python manage.py runserver
 ```
 
-Open http://127.0.0.1:8000/ and sign in at `/admin/login/`:
+Open http://127.0.0.1:8000/accounts/login/ and use a demo account:
 
 | user | password | role |
 |------|----------|------|
-| `admin` | `admin12345` | superuser (`/admin/`) |
-| `student` | `student12345` | student |
+| `student` | `student12345` | IELTS student |
+| `learner` | `learner12345` | PTE student in the demo institute |
+| `teacher` | `teacher12345` | institute teacher (`/org/`) |
+| `admin` | `admin12345` | site admin (`/admin/`) |
 
-Dev-only logins; details in [`data/README.md`](data/README.md). `--force` replaces an existing `db.sqlite3` (backup kept). If `R2_BUCKET_NAME` is set in your shell, run the server as `MEDIA_STORAGE=local uv run python manage.py runserver`.
+These logins are for local use only. No API keys are needed. Guide to the main features,
+scoring rules and production setup: [`docs/GUIDE.md`](docs/GUIDE.md).
 
 - Product & engineering playbook: [`docs/playbook/`](docs/playbook/00-README.md)
 - Phase-wise progress: [`docs/TRACKER.md`](docs/TRACKER.md)
@@ -68,9 +70,11 @@ uv run python manage.py tailwind --watch  # rebuild on change while developing
 
 The first run downloads the pinned standalone Tailwind CLI (no Node needed).
 
-## Demo catalogue
+## Question bank
 
-`uv run python manage.py seed_demo` creates original IELTS-style content (Academic + General Training Mock Test 1, practice sets per question category, real-exam section timings; see `docs/exams/ielts.md`) and placeholder PTE content (safe to re-run; never overwrites timings edited in admin). Browse at `/exams/` after signing in.
+`uv run python manage.py populate` loads original IELTS and PTE practice content with its
+stored audio and images. Safe to re-run: timings and questions edited in the admin are kept.
+`seed_demo` does the same without printing media warnings. Browse at `/exams/`.
 
 ## Sign-in (Google via Firebase)
 
@@ -96,17 +100,8 @@ uv run ruff check .
 uv run ruff format --check .
 ```
 
-## Practice scoring (Phase 4)
+## Practice scoring
 
-Submitting an attempt scores it straight away and opens the results page (`/attempts/<id>/submitted/`), with an answer review at `/attempts/<id>/review/`.
-
-- Weights, partial-credit schemes and IELTS band tables live in **Scoring → Scoring configs** (seeded by `seed_demo`; anything missing falls back to `scoring/defaults.py`).
-- Writing and Speaking use a stand-in practice marker (`scoring/engines.py`), to be replaced by a real AI marker.
-- Set `SCORING_INLINE=0` to leave attempts `submitted` and score them with `uv run python manage.py score_attempts` (`--failed` retries failures, `--attempt <id>` re-scores one). Admins can also re-score from the Attempts list.
-
-## Mock player (Phase 3)
-
-Start a free mock (or "Practise this section" / "Practise all" on a question type). Answers autosave; each section has a server-side deadline.
-Optional demo listening audio: `sudo apt install espeak-ng && uv run python manage.py listening_audio` (upload real recordings via `Question.audio` in admin).
-
-Design system, layouts and the adaptive "next step" seam: [docs/design.md](docs/design.md).
+Marking is rule-based and instant. See [`docs/GUIDE.md`](docs/GUIDE.md#how-marking-works).
+Weights and band tables live in **Scoring → Scoring configs**. Re-mark old attempts with
+`manage.py score_attempts --help` or the "Re-score" action in the attempts admin.

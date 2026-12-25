@@ -43,29 +43,79 @@ def section_rows(breakdown):
     return rows
 
 
+def _criteria(code):
+    from .defaults import IELTS
+
+    return IELTS.get(f"{code}_traits", [])
+
+
 def trait_rows(breakdown):
     return [
-        {"section": LABELS.get(code, code), "traits": traits}
+        {
+            "section": LABELS.get(code, code),
+            "traits": traits,
+            "missing": sorted(set(_criteria(code)) - set(traits)),
+        }
         for code, traits in (breakdown.traits or {}).items()
     ]
 
 
-def review_items(attempt):
+def practice_summary(attempt):
+    """Marks for short practice, where an exam score would be misleading."""
+    from catalog.models import PracticeMode
+
+    if attempt.mode not in (PracticeMode.QUESTION, PracticeMode.ADAPTIVE):
+        return None
+    from analytics.adaptive import item_share
+
+    rows = []
+    for item in attempt.items.select_related("question__question_type"):
+        share = item_share(item.item_score)
+        rows.append(
+            {
+                "name": item.question.question_type.name,
+                "percent": None if share is None else round(share * 100),
+                "reason": (attempt.meta.get("reasons") or {}).get(str(item.order)),
+            }
+        )
+    marked = [r["percent"] for r in rows if r["percent"] is not None]
+    return {
+        "rows": rows,
+        "percent": round(sum(marked) / len(marked)) if marked else None,
+    }
+
+
+def priorities(attempt, limit=4):
+    """The most common things to improve across Writing and Speaking answers."""
+    seen, out = set(), []
+    for item in attempt.items.all():
+        for note in (item.item_score or {}).get("feedback") or []:
+            if not note["good"] and note["trait"] not in seen:
+                seen.add(note["trait"])
+                out.append({**note, "order": item.order})
+    return out[:limit]
+
+
+def review_items(attempt, recording_url="attempts:recording"):
+    from attempts.rendering import build_all
+
     out = []
-    for item in attempt.items.select_related("question__question_type", "question"):
+    items = list(attempt.items.select_related("question__question_type", "question"))
+    for item, view in zip(items, build_all(items)):
         score = item.item_score or {}
         stem = item.stem_snapshot or {}
         meta = (item.answer_key_snapshot or {}).get("_meta")
         if meta is None:
             meta = item.question.scorer_meta or {}
         recording = (
-            reverse("attempts:recording", args=[attempt.pk, item.order])
+            reverse(recording_url, args=[attempt.pk, item.order])
             if item.audio_id
             else None
         )
         out.append(
             {
                 "order": item.order,
+                "key": str(item.order),
                 "section": LABELS.get(item.section_code, item.section_code),
                 "qtype": stem.get("_qtype", item.question.question_type.name),
                 "title": item.question.title,
@@ -79,6 +129,16 @@ def review_items(attempt):
                 if score.get("words") is not None
                 else None,
                 "recording": recording,
+                "audio": view["audio"],
+                "image": view["image"],
+                "passage": stem.get("passage"),
+                "reference": meta.get("reference_text"),
+                "feedback": score.get("feedback") or [],
+                "metrics": score.get("metrics") or {},
+                "not_assessed": score.get("not_assessed") or [],
+                "said": score.get("transcript"),
+                "excluded": score.get("excluded"),
+                "reason": (attempt.meta.get("reasons") or {}).get(str(item.order)),
             }
         )
     return out

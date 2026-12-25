@@ -16,6 +16,7 @@ DEFAULT_ITEM_SEC = 600
 MOCK_LISTENING = {"max_plays": 1, "allow_seek": False}
 PRACTICE_LISTENING = {"max_plays": 0, "allow_seek": True}
 SECTION_LABELS = dict(Section.choices)
+OPEN_MODES = (PracticeMode.QUESTION, PracticeMode.ADAPTIVE)
 
 
 def _resume(user, key):
@@ -29,14 +30,14 @@ def _resume(user, key):
 
 
 @transaction.atomic
-def _create(request, *, exam, pack, mode, section_code, sections, entries, key):
+def _create(
+    request, *, exam, pack, mode, section_code, sections, entries, key, meta=None
+):
     """`entries` = [(section_code, question, time_limit_sec, part)] in play order."""
     now = timezone.now()
     first = sections[0]
     policy = (pack.navigation_policy if pack else {}) or {}
-    listening = dict(
-        PRACTICE_LISTENING if mode == PracticeMode.QUESTION else MOCK_LISTENING
-    )
+    listening = dict(PRACTICE_LISTENING if mode in OPEN_MODES else MOCK_LISTENING)
     listening.update(policy.get("listening", {}))
     attempt = Attempt.objects.create(
         user=request.user,
@@ -50,7 +51,7 @@ def _create(request, *, exam, pack, mode, section_code, sections, entries, key):
         server_deadline_at=now + timedelta(seconds=first["total_sec"]),
         duration_sec=sum(s["total_sec"] for s in sections),
         config_snapshot={"sections": sections, "listening": listening},
-        meta={"resume_key": key, "section_index": 0},
+        meta={"resume_key": key, "section_index": 0, **(meta or {})},
     )
     AttemptItem.objects.bulk_create(
         AttemptItem(
@@ -180,9 +181,9 @@ def start_questions(request, qtype: QuestionType, questions):
     key = f"qtype:{qtype.pk}:{ids if len(questions) == 1 else 'all'}"
     if existing := _resume(request.user, key):
         return existing
-    limit = qtype.default_time_sec or DEFAULT_ITEM_SEC
-    sections = [_section_row(qtype.section, qtype.name, limit * len(questions))]
-    entries = [(qtype.section, q, limit, None) for q in questions]
+    limits = [_practice_seconds(q, qtype) for q in questions]
+    sections = [_section_row(qtype.section, qtype.name, sum(limits))]
+    entries = [(qtype.section, q, s, None) for q, s in zip(questions, limits)]
     return _create(
         request,
         exam=qtype.exam,
@@ -193,6 +194,55 @@ def start_questions(request, qtype: QuestionType, questions):
         entries=entries,
         key=key,
     )
+
+
+def _practice_seconds(question, qtype):
+    """Never shorter than preparation + audio + speaking time for the item."""
+    limit = qtype.default_time_sec or DEFAULT_ITEM_SEC
+    if qtype.engine == QuestionType.Engine.SPEAKING_AUDIO:
+        from analytics.adaptive import question_seconds
+
+        limit = max(limit, question_seconds(question))
+    return limit
+
+
+def start_adaptive(request, exam, chosen, focus=""):
+    """Smart practice over questions picked by `analytics.adaptive`."""
+    if not chosen:
+        return None
+    totals, entries = {}, []
+    for row in chosen:
+        question, seconds = row["question"], int(row["seconds"] * 1.25)
+        code = question.question_type.section
+        totals[code] = totals.get(code, 0) + seconds
+        entries.append((code, question, seconds, None))
+    return _create(
+        request,
+        exam=exam,
+        pack=None,
+        mode=PracticeMode.ADAPTIVE,
+        section_code=focus,
+        sections=[
+            _section_row(code, SECTION_LABELS[code], seconds)
+            for code, seconds in totals.items()
+        ],
+        entries=entries,
+        key=adaptive_key(exam),
+        meta={"reasons": {str(i): r["reason"] for i, r in enumerate(chosen, start=1)}},
+    )
+
+
+def adaptive_key(exam):
+    return f"adaptive:{exam.pk}"
+
+
+def open_adaptive(user, exam):
+    attempt = _resume(user, adaptive_key(exam))
+    if attempt:
+        sync_clock(attempt)
+        if attempt.status == Attempt.Status.IN_PROGRESS:
+            return attempt
+    return None
 
 
 def questions_for(qtype, queryset, question_id=None, user=None):

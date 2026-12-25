@@ -17,6 +17,7 @@ class OnboardingForm(forms.ModelForm):
         model = UserProfile
         fields = ["display_name", "primary_exam", "target_score"]
         labels = {"primary_exam": "Exam you are preparing for"}
+        widgets = {"primary_exam": forms.RadioSelect}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

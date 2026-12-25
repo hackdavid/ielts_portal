@@ -29,12 +29,14 @@
         {% endif %}
         <div class="mt-5 flex flex-wrap items-center gap-3">
           <a href="{{ next_step.url }}" class="btn-light" data-testid="next-step-cta">{% include "components/icon.html" with name="play" cls="h-4 w-4" %}{{ next_step.cta }}</a>
-          <span class="text-xs text-slate-400">{% if skills.scored_count %}Picked from your recent scores · rule-based for now{% else %}Your first score starts your path{% endif %}</span>
+          <span class="text-xs text-slate-400">{% if skills.scored_count %}Picked from your recent scores{% else %}Your first score starts your path{% endif %}</span>
         </div>
       </div>
       {% endif %}
     </div>
   </section>
+
+  {% if exam %}{% include "analytics/_smart.html" %}{% endif %}
 
   {# ---------- Stats ---------- #}
   <section class="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -43,7 +45,7 @@
     <div data-animate class="card p-5"><p class="text-sm text-slate-500">Best score</p><p class="mt-2 font-display text-3xl font-extrabold text-ink">{% if skills.best and skills.is_band %}{{ best }}{% elif skills.best %}{{ best }}<span class="text-base text-slate-400">/90</span>{% else %}—{% endif %}</p></div>
     {% endwith %}
     <div data-animate class="card p-5"><p class="text-sm text-slate-500">Attempts</p><p class="mt-2 font-display text-3xl font-extrabold text-ink" data-testid="attempt-count">{{ attempt_count }}</p></div>
-    <div data-animate class="card p-5"><p class="text-sm text-slate-500">Free mocks left</p><p class="mt-2 font-display text-3xl font-extrabold text-ink">{{ profile.free_mocks_remaining }}</p></div>
+    <div data-animate class="card p-5"><p class="text-sm text-slate-500">Study streak</p><p class="mt-2 font-display text-3xl font-extrabold text-ink">{{ streak }}<span class="text-base text-slate-400"> day{{ streak|pluralize }}</span></p></div>
   </section>
 
   {% if exam %}
@@ -69,12 +71,12 @@
       {% else %}
       <div class="mt-5 rounded-xl border border-dashed border-slate-300 p-6 text-center">
         <p class="font-semibold text-ink">Your skill map appears after your first scored attempt</p>
-        <p class="mt-1 text-sm text-slate-500">Take a mock or a short drill and we'll chart every section here.</p>
+        <p class="mt-1 text-sm text-slate-500">Take a mock, or one section of it, and we'll chart every section here.</p>
       </div>
       {% endif %}
     </div>
     <div data-animate class="card flex flex-col p-6 lg:col-span-2">
-      <h2 class="font-display text-lg font-bold text-ink">Progress</h2>
+      <div class="flex items-baseline justify-between"><h2 class="font-display text-lg font-bold text-ink">Progress</h2><a class="text-sm font-semibold text-brand hover:underline" href="{% url 'analytics:insights' %}">Full insights</a></div>
       {% if skills.trend %}
       <svg viewBox="0 0 120 40" class="mt-5 h-28 w-full overflow-visible" preserveAspectRatio="none" aria-label="Overall score trend">
         <defs><linearGradient id="trend-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6d5dfc" stop-opacity=".25"/><stop offset="1" stop-color="#6d5dfc" stop-opacity="0"/></linearGradient></defs>

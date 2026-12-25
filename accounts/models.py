@@ -56,7 +56,7 @@ class UserProfile(TimeStampedModel):
         blank=True,
         help_text="PTE 10-90 or IELTS band 0-9.",
     )
-    timezone = models.CharField(max_length=64, default="Asia/Kolkata")
+    timezone = models.CharField(max_length=64, default="Asia/Kathmandu")
     free_mocks_remaining = models.PositiveIntegerField(default=1)
     onboarded_at = models.DateTimeField(null=True, blank=True)
     avatar_url = models.URLField(max_length=500, blank=True)

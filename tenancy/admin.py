@@ -1,6 +1,9 @@
 from django.contrib import admin
 
+from plans.models import Entitlement
+
 from .models import AccessInvite, Membership, Tenant
+from .services import seats_used
 
 
 class AccessInviteInline(admin.TabularInline):
@@ -18,6 +21,14 @@ class MembershipInline(admin.TabularInline):
     autocomplete_fields = ["user"]
 
 
+class EntitlementInline(admin.TabularInline):
+    model = Entitlement
+    extra = 0
+    fields = ["key", "expires_at", "source"]
+    verbose_name = "Unlocked content"
+    verbose_name_plural = 'Unlocked content ("unlimited", or "pack:<id>" for one mock)'
+
+
 @admin.register(Tenant)
 class TenantAdmin(admin.ModelAdmin):
     list_display = [
@@ -25,13 +36,29 @@ class TenantAdmin(admin.ModelAdmin):
         "slug",
         "is_active",
         "custom_domain",
-        "seat_limit",
+        "seats",
         "created_at",
     ]
     list_filter = ["is_active"]
     search_fields = ["name", "slug", "custom_domain"]
     prepopulated_fields = {"slug": ["name"]}
-    inlines = [AccessInviteInline, MembershipInline]
+    inlines = [AccessInviteInline, EntitlementInline, MembershipInline]
+    actions = ["unlock_all"]
+
+    @admin.display(description="Seats used")
+    def seats(self, obj):
+        return f"{seats_used(obj)} / {obj.seat_limit or '∞'}"
+
+    @admin.action(description="Unlock every premium mock for selected institutes")
+    def unlock_all(self, request, queryset):
+        for tenant in queryset:
+            Entitlement.objects.get_or_create(
+                tenant=tenant,
+                user=None,
+                key="unlimited",
+                defaults={"source": Entitlement.Source.INSTITUTE},
+            )
+        self.message_user(request, f"Unlocked for {queryset.count()} institute(s).")
 
 
 @admin.register(AccessInvite)

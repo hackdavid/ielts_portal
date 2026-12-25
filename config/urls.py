@@ -4,7 +4,7 @@ from django.conf import settings
 from django.contrib import admin
 from django.urls import include, path, re_path
 
-from core.views import dev_media
+from core.views import local_media
 
 urlpatterns = [
     path("admin/", admin.site.urls),
@@ -18,7 +18,7 @@ urlpatterns = [
     path("", include("pages.urls")),
 ]
 
-if settings.DEBUG:
+if not settings.MEDIA_IS_REMOTE:
     urlpatterns += [
-        re_path(rf"^{settings.MEDIA_URL.strip('/')}/(?P<path>.*)$", dev_media)
+        re_path(rf"^{settings.MEDIA_URL.strip('/')}/(?P<path>.*)$", local_media)
     ]

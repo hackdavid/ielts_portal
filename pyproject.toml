@@ -9,9 +9,16 @@ dependencies = [
     "matplotlib>=3.11.1,<4",
     "openai-agents>=0.22.0,<0.23",
     "piper-tts>=1.7.0,<2",
+    "numpy>=2,<3",
     "pypdf>=6.16.2,<7",
+    "pyspellchecker>=0.9,<1",
     "python-docx>=1.2.0,<2",
+    "whitenoise>=6.12,<7",
 ]
+
+[project.optional-dependencies]
+postgres = ["psycopg[binary]>=3.2,<4"]
+server = ["gunicorn>=23; sys_platform != 'win32'", "waitress>=3; sys_platform == 'win32'"]
 
 [dependency-groups]
 dev = [
@@ -29,3 +36,9 @@ select = ["E", "F", "I", "UP", "DJ"]
 [tool.ruff.lint.per-file-ignores]
 "config/settings/*.py" = ["E501"]
 "catalog/ielts_content/*.py" = ["E501"]
+"catalog/pte_content/*.py" = ["E501"]
+"catalog/ielts_seed.py" = ["E501"]
+"analytics/tests/*.py" = ["E501"]
+"scoring/language.py" = ["E501"]
+"scoring/productive.py" = ["E501"]
+"scoring/tests/test_productive.py" = ["E501"]

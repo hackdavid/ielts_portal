@@ -1,27 +1,41 @@
 {% extends "app/base.html" %}
+{% load static guide %}
 {% block title %}Review | {{ attempt.exam.name }}{% endblock %}
 {% block crumbs %}<a class="hover:text-brand" href="{% url 'attempts:done' attempt.pk %}">Results</a> / Answer review{% endblock %}
+{% block extra_head %}<script defer src="{% static 'js/read-aloud.js' %}"></script>{% endblock %}
 {% block content %}
 <section class="mx-auto max-w-4xl space-y-4" data-testid="review" x-data="{ f: 'all' }">
   <div class="flex flex-wrap items-center justify-between gap-2">
     <h1 class="font-display text-3xl font-extrabold tracking-tight text-ink">Answer review</h1>
-    <a href="{% url 'attempts:done' attempt.pk %}" class="btn-ghost">Back to results</a>
+    <a href="{% if staff_view %}{% url 'institute:student_detail' attempt.user_id %}{% else %}{% url 'attempts:done' attempt.pk %}{% endif %}" class="btn-ghost">{% if staff_view %}Back to student{% else %}Back to results{% endif %}</a>
   </div>
   {% include "components/disclaimer.html" %}
+  {% if notes or staff_view %}
+  <section class="card p-5" data-testid="teacher-notes">
+    <h2 class="font-display text-lg font-bold text-ink">Teacher feedback</h2>
+    <ul class="mt-3 space-y-3">{% for n in notes %}<li class="rounded-xl bg-slate-50 p-3 text-sm"><p class="whitespace-pre-line text-ink">{{ n.body }}</p><p class="mt-1 text-xs text-slate-500">{{ n.author.profile.display_name|default:n.author.email }} · {{ n.created_at|date:"j M Y" }}</p></li>{% empty %}<li class="text-sm text-slate-500">No feedback yet.</li>{% endfor %}</ul>
+    {% if staff_view %}<form method="post" class="mt-4 space-y-2">{% csrf_token %}<label class="text-sm font-semibold text-ink" for="note">Add feedback for the student</label><textarea id="note" name="body" rows="3" maxlength="4000" required class="field"></textarea><button class="btn-primary" data-testid="send-note">Send feedback</button></form>{% endif %}
+  </section>
+  {% endif %}
   <div class="sticky top-16 z-10 flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white/90 p-2 shadow-sm backdrop-blur" role="tablist" aria-label="Filter answers">
     <button type="button" class="rounded-xl px-4 py-2 text-sm font-semibold" :class="f === 'all' ? 'bg-ink text-white' : 'text-slate-500 hover:text-ink'" @click="f = 'all'">All ({{ items|length }})</button>
     <button type="button" class="rounded-xl px-4 py-2 text-sm font-semibold" :class="f === 'wrong' ? 'bg-red-600 text-white' : 'text-slate-500 hover:text-ink'" @click="f = 'wrong'" data-testid="filter-wrong">Needs work</button>
     <button type="button" class="rounded-xl px-4 py-2 text-sm font-semibold" :class="f === 'right' ? 'bg-emerald-600 text-white' : 'text-slate-500 hover:text-ink'" @click="f = 'right'">Full marks</button>
   </div>
   {% for it in items %}
-  {% if it.score.max_raw and it.score.raw == it.score.max_raw %}{% firstof "right" as state %}{% else %}{% firstof "wrong" as state %}{% endif %}
+  {% if it.score.max_raw and it.score.raw == it.score.max_raw or it.score.scaled >= 80 %}{% firstof "right" as state %}{% else %}{% firstof "wrong" as state %}{% endif %}
   <article class="card overflow-hidden p-0" data-testid="review-item" data-state="{{ state }}" x-show="f === 'all' || f === '{{ state }}'">
     <div class="h-1 {% if state == 'right' %}bg-emerald-500{% elif it.score.raw %}bg-amber-400{% else %}bg-red-500{% endif %}"></div>
     <div class="p-6">
     <header class="flex flex-wrap items-baseline justify-between gap-2">
       <div><p class="text-xs font-semibold tracking-wide text-brand uppercase">{{ it.section }} · {{ it.qtype }}</p><h2 class="mt-1 font-display font-bold text-ink">{{ it.order }}. {{ it.title }}</h2></div>
-      <p class="rounded-xl px-3 py-1.5 font-display text-sm font-bold {% if state == 'right' %}bg-emerald-50 text-emerald-700{% else %}bg-slate-100 text-ink{% endif %}">{% if it.score.band is not None %}Band {{ it.score.band }}{% else %}{{ it.score.raw|floatformat:"-1" }} / {{ it.score.max_raw|floatformat:"-1" }}{% endif %}</p>
+      <p class="rounded-xl px-3 py-1.5 font-display text-sm font-bold {% if state == 'right' %}bg-emerald-50 text-emerald-700{% else %}bg-slate-100 text-ink{% endif %}">{% if it.excluded %}Not marked{% elif it.score.band is not None %}Band {{ it.score.band }}{% else %}{{ it.score.raw|floatformat:"-1" }} / {{ it.score.max_raw|floatformat:"-1" }}{% endif %}</p>
     </header>
+    {% if it.reason %}<p class="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-brand/5 px-2.5 py-1 text-xs text-brand">{% include "components/icon.html" with name="route" cls="h-3.5 w-3.5" %}{{ it.reason }}</p>{% endif %}
+    {% if it.prompt and it.passage is None %}<p class="mt-3 whitespace-pre-line text-sm text-slate-600">{{ it.prompt }}</p>{% endif %}
+    {% if it.image %}<img src="{{ it.image }}" alt="Image from the question" loading="lazy" class="mt-3 max-h-72 rounded-xl border border-slate-200 bg-white object-contain">{% endif %}
+    {% if it.audio %}<div class="mt-3"><p class="text-xs font-semibold text-slate-500">Question recording</p><audio class="mt-1 w-full" controls preload="none" src="{{ it.audio }}"></audio></div>{% endif %}
+    {% if it.passage %}<details class="mt-3 rounded-xl bg-slate-50 p-3"><summary class="cursor-pointer text-sm font-semibold text-ink">Show the text</summary>{% if read_aloud %}{% include "components/read_button.html" with target="text-"|add:it.key label="Read aloud" cls="mt-2" %}{% endif %}<div id="text-{{ it.key }}" class="mt-2 text-sm leading-relaxed text-slate-700">{{ it.passage|paragraphs }}</div></details>{% endif %}
     {% if it.details %}
     <div class="mt-4 overflow-x-auto rounded-xl border border-slate-200"><table class="w-full text-left text-sm">
       <thead class="bg-slate-50 text-xs uppercase text-slate-500"><tr><th class="px-3 py-2">Question</th><th class="px-3 py-2">Your answer</th><th class="px-3 py-2">Correct answer</th><th class="px-3 py-2"></th></tr></thead>
@@ -29,9 +43,14 @@
     </table></div>
     {% endif %}
     {% if it.text is not None %}<details class="mt-3"><summary class="cursor-pointer text-sm font-semibold">Your answer ({{ it.score.words }} words)</summary><p class="mt-2 whitespace-pre-line text-sm text-slate-700">{{ it.text|default:"(empty)" }}</p></details>{% endif %}
-    {% if it.recording %}<audio class="mt-3 w-full" controls preload="none" src="{{ it.recording }}"></audio>{% endif %}
-    {% if it.traits %}<dl class="mt-3 grid gap-2 text-sm sm:grid-cols-2">{% for name, value in it.traits.items %}<div class="flex justify-between rounded-xl bg-slate-50 px-3 py-2"><dt>{{ name }}</dt><dd class="font-semibold">{{ value }}</dd></div>{% endfor %}</dl>{% endif %}
-    {% if it.flags %}<p class="mt-2 text-xs text-amber-700">{% for f in it.flags %}{% if f == "unanswered" %}Not answered{% elif f == "under_length" %}Under the word count{% elif f == "no_recording" %}No recording{% elif f == "empty" %}Empty answer{% elif f == "short_recording" %}Very short recording{% elif f == "form_out_of_range" %}Outside the word range{% else %}{{ f }}{% endif %}{% if not forloop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+    {% if it.reference %}<div class="mt-3 rounded-xl bg-slate-50 p-3 text-sm"><div class="flex items-center justify-between gap-2"><p class="font-semibold text-ink">Model</p>{% if read_aloud %}{% include "components/read_button.html" with text=it.reference label="Hear the model" %}{% endif %}</div><p class="mt-1 text-slate-700">{{ it.reference }}</p></div>{% endif %}
+    {% if it.said %}<p class="mt-3 text-sm text-slate-600"><strong class="text-ink">We heard:</strong> {{ it.said }}</p>{% endif %}
+    {% if it.recording %}<p class="mt-3 text-xs font-semibold text-slate-500">Your recording</p><audio class="mt-1 w-full" controls preload="none" src="{{ it.recording }}"></audio>{% endif %}
+    {% if it.traits %}<dl class="mt-3 grid gap-2 text-sm sm:grid-cols-2">{% for name, value in it.traits.items %}<div class="flex justify-between rounded-xl bg-slate-50 px-3 py-2"><dt>{{ name|cut_underscore }}</dt><dd class="font-semibold">{{ value }}</dd></div>{% endfor %}</dl>{% endif %}
+    {% if it.not_assessed %}<p class="mt-2 text-xs text-slate-500">Not assessed: {% for n in it.not_assessed %}{{ n|cut_underscore }}{% if not forloop.last %}, {% endif %}{% endfor %}. It needs speech-to-text, which was not available, so it does not affect your mark.</p>{% endif %}
+    {% if it.metrics %}<dl class="mt-3 flex flex-wrap gap-2 text-xs">{% for name, value in it.metrics.items %}<div class="rounded-lg border border-slate-200 px-2.5 py-1.5"><dt class="inline text-slate-500">{{ name }}</dt> <dd class="inline font-semibold text-ink">{{ value }}</dd></div>{% endfor %}</dl>{% endif %}
+    {% if it.feedback %}<ul class="mt-4 space-y-2 text-sm" data-testid="feedback">{% for n in it.feedback %}<li class="flex gap-2.5"><span class="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full text-xs font-bold {% if n.good %}bg-emerald-50 text-emerald-700{% else %}bg-amber-50 text-amber-800{% endif %}" aria-label="{{ n.good|yesno:'Strength,To improve' }}">{{ n.good|yesno:"✓,!" }}</span><span class="text-slate-700">{{ n.text }}</span></li>{% endfor %}</ul>{% endif %}
+    {% if it.flags %}<p class="mt-2 text-xs text-amber-700">{% for f in it.flags %}{% if f == "unanswered" %}Not answered{% elif f == "under_length" %}Under the word count{% elif f == "no_recording" %}No recording{% elif f == "empty" %}Empty answer{% elif f == "no_speech" %}No speech heard{% elif f == "audio_unreadable" %}Recording could not be read{% elif f == "content_estimated" %}Content estimated from length{% elif f == "content_not_checked" %}Words not checked{% elif f == "not_enough_english" %}Too few recognisable words{% elif f == "form_out_of_range" %}Outside the word range{% else %}{{ f }}{% endif %}{% if not forloop.last %} · {% endif %}{% endfor %}</p>{% endif %}
     {% if it.transcript %}<details class="mt-4 rounded-xl bg-slate-50 p-3"><summary class="cursor-pointer text-sm font-semibold text-ink">Listening script</summary><p class="mt-2 whitespace-pre-line text-sm leading-relaxed text-slate-700">{{ it.transcript }}</p></details>{% endif %}
     </div>
   </article>

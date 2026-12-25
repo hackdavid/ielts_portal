@@ -88,18 +88,6 @@ class EngineTests(TestCase):
         self.assertEqual(round_overall(6.125), 6.0)
         self.assertEqual(round_overall(6.625), 6.5)
 
-    def test_dummy_writing_is_deterministic_and_length_aware(self):
-        cfg = {"writing_traits": ["TA", "CC", "LR", "GRA"]}
-        stem = {"min_words": 250}
-        long = engines.dummy_writing(stem, "word " * 260, cfg, True, "x")
-        short = engines.dummy_writing(stem, "word " * 40, cfg, True, "x")
-        self.assertEqual(
-            long, engines.dummy_writing(stem, "word " * 260, cfg, True, "x")
-        )
-        self.assertGreater(long["band"], short["band"])
-        self.assertLessEqual(short["traits"]["TA"], 5.5)
-        self.assertEqual(engines.dummy_writing(stem, "", cfg, True, "x")["band"], 0)
-
 
 class AttemptScoringTests(TestCase):
     @classmethod

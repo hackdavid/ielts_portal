@@ -3,6 +3,7 @@
 {% block crumbs %}Results{% endblock %}
 {% block content %}
 {% include "app/_page_head.html" with eyebrow="Your history" title="Results" lead="Every attempt you've taken, newest first. Scores are practice estimates." %}
+<nav class="mb-5 flex flex-wrap gap-2" aria-label="Filter by exam"><a href="?" class="rounded-full px-3.5 py-1.5 text-sm font-medium {% if not exam %}bg-ink text-white{% else %}border border-slate-200 bg-white text-slate-600{% endif %}">All exams</a>{% for e in exams %}<a href="?exam={{ e.slug }}" class="rounded-full px-3.5 py-1.5 text-sm font-medium {% if e.pk == exam.pk %}bg-ink text-white{% else %}border border-slate-200 bg-white text-slate-600 hover:text-brand{% endif %}">{{ e.name }}</a>{% endfor %}</nav>
 <div data-animate class="card overflow-hidden" data-testid="results-list">
   <ul class="divide-y divide-slate-100">
     {% for a in attempts %}
@@ -18,9 +19,9 @@
 </div>
 {% if is_paginated %}
 <nav class="mt-6 flex items-center justify-between text-sm" aria-label="Pages">
-  {% if page_obj.has_previous %}<a class="btn-ghost" href="?page={{ page_obj.previous_page_number }}">Newer</a>{% else %}<span></span>{% endif %}
+  {% if page_obj.has_previous %}<a class="btn-ghost" href="?page={{ page_obj.previous_page_number }}{% if exam %}&exam={{ exam.slug }}{% endif %}">Newer</a>{% else %}<span></span>{% endif %}
   <span class="text-slate-500">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
-  {% if page_obj.has_next %}<a class="btn-ghost" href="?page={{ page_obj.next_page_number }}">Older</a>{% else %}<span></span>{% endif %}
+  {% if page_obj.has_next %}<a class="btn-ghost" href="?page={{ page_obj.next_page_number }}{% if exam %}&exam={{ exam.slug }}{% endif %}">Older</a>{% else %}<span></span>{% endif %}
 </nav>
 {% endif %}
 {% endblock %}

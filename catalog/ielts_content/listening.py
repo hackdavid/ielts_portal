@@ -215,7 +215,7 @@ LISTENING_PRACTICE = [
         ],
         "answers": {
             "1": ["dark green", "green"],
-            "2": ["42", "route 42"],
+            "2": ["42", "forty-two", "route 42", "number 42"],
             "3": ["laptop", "a laptop"],
             "4": ["30", "thirty"],
         },
@@ -231,7 +231,7 @@ LISTENING_PRACTICE = [
             {"n": 2, "text": "Monthly fee: £____"},
             {"n": 3, "text": "Free class: ____"},
         ],
-        "answers": {"1": ["student"], "2": ["24"], "3": ["yoga"]},
+        "answers": {"1": ["student"], "2": ["24", "twenty-four"], "3": ["yoga"]},
         "transcript": "An enquiry about a student membership at £24 a month including one free yoga class.",
     },
 ]

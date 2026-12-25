@@ -1,11 +1,16 @@
+import logging
+
 from django.db import transaction
 from django.urls import reverse
 from django.utils import timezone
 
 from tenancy.models import AccessInvite, Membership
+from tenancy.services import has_free_seat
 
 from .firebase import FirebaseAuthError
 from .models import Role, User, UserProfile
+
+logger = logging.getLogger(__name__)
 
 
 def get_profile(user):
@@ -55,6 +60,16 @@ def apply_invitations(user):
     now = timezone.now()
     invites = AccessInvite.objects.filter(email__iexact=user.email, is_active=True)
     for invite in invites.select_related("tenant"):
+        joined = Membership.objects.filter(
+            tenant=invite.tenant, user=user, is_active=True
+        ).exists()
+        if (
+            invite.role == Membership.Role.STUDENT
+            and not joined
+            and not has_free_seat(invite.tenant)
+        ):
+            logger.warning("No free seat in %s for user %s", invite.tenant, user.pk)
+            continue
         Membership.objects.update_or_create(
             tenant=invite.tenant,
             user=user,

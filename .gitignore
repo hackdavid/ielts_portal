@@ -6,3 +6,5 @@ db.sqlite3
 staticfiles/
 /media/
 .ruff_cache/
+db.sqlite3.*
+_to_delete/

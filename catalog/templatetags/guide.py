@@ -35,3 +35,10 @@ def paragraphs(text):
     return format_html_join(
         "", '<p class="mb-4 last:mb-0">{}</p>', ((line,) for line in lines)
     )
+
+
+@register.filter
+def cut_underscore(value):
+    """oral_fluency → Oral fluency (IELTS criterion names are left alone)."""
+    text = str(value)
+    return text.replace("_", " ").capitalize() if text.islower() else text

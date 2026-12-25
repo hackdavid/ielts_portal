@@ -11,7 +11,9 @@ import httpx
 from django.conf import settings
 from PIL import Image, ImageDraw, ImageFont
 
-ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+ENDPOINT = (
+    "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+)
 
 
 def gemini_ready():
@@ -68,7 +70,9 @@ def label_map(img, labels):
     font = _font(int(r * 1.2))
     for lab in labels:
         x, y = lab["x"] * img.width, lab["y"] * img.height
-        draw.ellipse([x - r, y - r, x + r, y + r], fill="white", outline="black", width=3)
+        draw.ellipse(
+            [x - r, y - r, x + r, y + r], fill="white", outline="black", width=3
+        )
         draw.text((x, y), lab["letter"], fill="black", font=font, anchor="mm")
     return img
 

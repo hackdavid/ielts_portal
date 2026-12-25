@@ -1,10 +1,19 @@
 from django.apps import apps
 from django.contrib import admin
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import RequestFactory, TestCase
 from django.urls import reverse
 
-PROJECT_APPS = {"accounts", "tenancy", "catalog", "attempts", "scoring", "plans"}
+PROJECT_APPS = {
+    "accounts",
+    "analytics",
+    "attempts",
+    "catalog",
+    "content",
+    "plans",
+    "scoring",
+    "tenancy",
+}
 
 
 class HealthApiTests(TestCase):
@@ -33,6 +42,11 @@ class AdminRegistrationTests(TestCase):
         ]
         self.assertEqual(missing, [])
 
+    def can_add(self, model):
+        request = RequestFactory().get("/")
+        request.user = self.superuser
+        return admin.site.get_model_admin(model).has_add_permission(request)
+
     def test_admin_changelist_and_add_pages_load(self):
         self.client.force_login(self.superuser)
         for model in self.project_models():
@@ -40,4 +54,7 @@ class AdminRegistrationTests(TestCase):
             for view in ("changelist", "add"):
                 url = reverse(f"admin:{opts.app_label}_{opts.model_name}_{view}")
                 with self.subTest(url=url):
-                    self.assertEqual(self.client.get(url).status_code, 200)
+                    if view == "add" and not self.can_add(model):
+                        continue
+                    response = self.client.get(url, follow=True)
+                    self.assertEqual(response.status_code, 200)

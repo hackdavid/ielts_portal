@@ -1,11 +1,11 @@
 {% extends "attempts/exam_base.html" %}
 {% load static guide %}
 {% block title %}{{ section.label }} | {{ attempt.exam.name }}{% endblock %}
-{% block extra_head %}<script defer src="{% static 'js/player.js' %}"></script>{% endblock %}
+{% block extra_head %}<script defer src="{% static 'js/player.js' %}"></script><script defer src="{% static 'js/read-aloud.js' %}"></script>{% endblock %}
 {% block content %}
 {{ clock|json_script:"player-clock" }}
 {% section_guide section.section attempt.exam.kind as sg %}
-<section x-data="player({ attempt: '{{ attempt.pk }}', count: {{ items|length }}, total: {{ section.total_sec|default:section.duration_sec|default:0 }}, section: '{{ section.section }}', linear: {% if attempt.exam.kind == 'pte' and attempt.mode == 'full_mock' %}true{% else %}false{% endif %} })"
+<section x-data="player({ attempt: '{{ attempt.pk }}', count: {{ items|length }}, total: {{ section.total_sec|default:section.duration_sec|default:0 }}, section: '{{ section.section }}', linear: {{ linear|yesno:'true,false' }} })"
          x-init="init()" @keydown.window="keys($event)"
          class="exam-shell flex min-h-dvh flex-col lg:h-dvh" data-exam="{{ attempt.exam.kind }}" :data-size="size" :data-contrast="contrast" data-testid="player">
 
@@ -17,7 +17,7 @@
         <p class="truncate text-[11px] font-semibold tracking-[0.14em] text-white/60 uppercase">{{ attempt.exam.name }} · {{ attempt.get_mode_display }}{% if attempt.pack %} · {{ attempt.pack.title }}{% endif %}</p>
         <p class="truncate font-display text-sm font-bold sm:text-base" data-testid="section-name">{{ section.label }} <span class="font-sans text-xs font-normal text-white/60">· section {{ section_index|add:1 }} of {{ sections|length }}</span></p>
       </div>
-      <p class="hidden items-center gap-2 text-xs text-white/70 xl:flex">{% include "components/icon.html" with name="users" cls="h-4 w-4" %}<span class="max-w-[14rem] truncate">{{ user.get_full_name|default:user.email }}</span></p>
+      <p class="hidden items-center gap-2 text-xs text-white/70 xl:flex">{% include "components/icon.html" with name="users" cls="h-4 w-4" %}<span class="max-w-[14rem] truncate">{{ user.profile.display_name|default:user.email }}</span></p>
       <span class="hidden text-xs sm:inline" :class="saveError ? 'text-red-300' : 'text-white/60'" x-text="saveLabel" data-testid="save-status"></span>
       <div class="flex items-center gap-2 rounded-xl px-3 py-1.5 font-mono text-base font-bold tabular-nums ring-1 transition sm:text-lg"
            :class="remaining <= 10 ? 'bg-red-600 ring-red-400 animate-pulse' : remaining <= 300 ? 'bg-amber-400 text-ink ring-amber-300' : 'bg-white/10 ring-white/15'">
@@ -50,12 +50,13 @@
   <div class="exam-stage relative flex-1 lg:min-h-0">
   {% for item in items %}
   <form data-item="{{ item.order }}" x-show="idx === {{ forloop.counter0 }}" @submit.prevent
-        @input="queue({{ item.order }}, $el)" @change="queue({{ item.order }}, $el)" @answered="mark($el)"
+        @input="queue({{ item.order }}, $el)" @change="queue({{ item.order }}, $el)" @answered="mark($el)" @audio-ended="$el.querySelector('[data-recorder]') && Alpine.$data($el.querySelector('[data-recorder]')).onAudioEnded()"
         class="flex h-full flex-col" data-testid="item">
     <div class="exam-banner shrink-0 border-b px-4 py-3 sm:px-6">
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span class="rounded-md bg-ink px-2 py-0.5 text-[11px] font-bold tracking-wide text-white uppercase">{% if item.part %}Part {{ item.part }}{% else %}Task {{ forloop.counter }}{% endif %}</span>
         <p class="text-xs font-semibold tracking-wide text-brand uppercase">{{ item.qtype }}</p>
+        {% if item.kind == "writing" and item.minutes %}<span class="text-xs text-slate-500">about {{ item.minutes }} min</span>{% endif %}
         <span class="ml-auto text-xs text-slate-500" data-testid="item-index">Set <span x-text="idx + 1"></span>/{{ items|length }}</span>
       </div>
       {% if item.instructions %}<p class="mt-1.5 font-semibold text-ink">{{ item.instructions }}</p>{% endif %}
@@ -67,7 +68,7 @@
       <button type="button" class="flex-1 rounded-lg py-2 text-sm font-semibold" :class="pane === 'questions' ? 'bg-ink text-white' : 'text-slate-500'" @click="pane = 'questions'">Questions</button>
     </div>
     <div class="exam-split flex-1 lg:grid lg:min-h-0" :style="`--split:${split}%`">
-      <article class="exam-pane exam-passage" :class="pane === 'passage' ? 'block' : 'hidden lg:block'" @mouseup="selectText($event)" data-testid="passage">{{ item.passage|paragraphs }}</article>
+      <article class="exam-pane exam-passage" :class="pane === 'passage' ? 'block' : 'hidden lg:block'" @mouseup="selectText($event)" data-testid="passage">{% if open_mode and read_aloud %}{% include "components/read_button.html" with target="passage-"|add:item.key label="Listen to the passage" cls="mb-3" %}{% endif %}<div id="passage-{{ item.key }}">{{ item.passage|paragraphs }}</div></article>
       <div class="exam-divider hidden lg:flex" @pointerdown="drag($event)" role="separator" aria-label="Resize panes"><span></span></div>
       <div class="exam-pane exam-questions" :class="pane === 'questions' ? 'block' : 'hidden lg:block'">
         {% include "attempts/_item_body.html" %}
@@ -82,14 +83,14 @@
       <div class="exam-pane" :class="pane === 'passage' ? 'block' : 'hidden lg:block'">
         <p class="whitespace-pre-line leading-relaxed">{{ item.prompt }}</p>
         {% if item.image %}<img src="{{ item.image }}" alt="Task image" class="mt-4 max-h-[50vh] w-full rounded-xl border border-slate-200 bg-white object-contain" data-testid="stimulus-image">{% endif %}
-        {% if item.data_table %}{% include "attempts/_data_table.html" %}{% endif %}
+        {% if item.data_table %}{% if item.image %}<details class="mt-3"><summary class="cursor-pointer text-sm font-semibold text-brand">Show the figures as a table</summary>{% include "attempts/_data_table.html" %}</details>{% else %}{% include "attempts/_data_table.html" %}{% endif %}{% endif %}
       </div>
       <div class="exam-divider hidden lg:flex" @pointerdown="drag($event)" role="separator" aria-label="Resize panes"><span></span></div>
       <div class="exam-pane exam-questions" :class="pane === 'questions' ? 'block' : 'hidden lg:block'">{% include "attempts/items/writing.html" with hide_prompt=True %}</div>
     </div>
     {% else %}
     <div class="exam-pane exam-single flex-1 lg:min-h-0">
-      <div class="mx-auto max-w-4xl">{% include "attempts/_item_body.html" %}</div>
+      <div class="mx-auto {% if item.kind == 'speaking' and item.image %}max-w-6xl{% else %}max-w-4xl{% endif %}">{% include "attempts/_item_body.html" %}</div>
     </div>
     {% endif %}
   </form>
@@ -148,11 +149,12 @@
         <p class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-300"><span>{{ section.duration_sec|minutes }} minutes{% if section.extra_sec %} + {{ section.extra_sec|minutes }} min review{% endif %}</span><span>{{ items|length }} question set{{ items|length|pluralize }}</span></p>
       </div>
       <div class="space-y-4 px-7 py-6 text-sm text-slate-600">
-        {% if sg %}<p>{{ sg.format }}</p>{% endif %}
+        {% if sg %}<p>{% if open_mode %}{{ sg.what }}{% else %}{{ sg.format }}{% endif %}</p>{% endif %}
         <ul class="space-y-2">
           <li class="flex gap-2">{% include "components/icon.html" with name="clock" cls="h-4 w-4 mt-0.5 shrink-0 text-brand" %}The clock for this section is already running and continues if you close the page.</li>
           <li class="flex gap-2">{% include "components/icon.html" with name="check" cls="h-4 w-4 mt-0.5 shrink-0 text-brand" %}Answers save automatically. Use the flag to mark questions to revisit.</li>
           {% if section.section == "listening" and listening.max_plays %}<li class="flex gap-2">{% include "components/icon.html" with name="headphones" cls="h-4 w-4 mt-0.5 shrink-0 text-brand" %}Each recording plays {% if listening.max_plays == 1 %}once{% else %}{{ listening.max_plays }} times{% endif %}, as in the real test.</li>{% endif %}
+          {% if linear %}<li class="flex gap-2">{% include "components/icon.html" with name="play" cls="h-4 w-4 mt-0.5 shrink-0 text-brand" %}Audio and recording start by themselves, and you can't go back to an earlier item.</li>{% endif %}
           {% if section.section == "speaking" %}<li class="flex gap-2">{% include "components/icon.html" with name="mic" cls="h-4 w-4 mt-0.5 shrink-0 text-brand" %}Use a headset if you can and speak clearly into the microphone.</li>{% endif %}
           {% if not is_last %}<li class="flex gap-2">{% include "components/icon.html" with name="lock" cls="h-4 w-4 mt-0.5 shrink-0 text-brand" %}Once you finish this section you can't return to it.</li>{% endif %}
         </ul>

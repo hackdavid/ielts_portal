@@ -229,7 +229,20 @@
   @apply grid h-5 w-5 shrink-0 place-items-center border-2 border-slate-300 bg-white transition peer-checked:border-ink peer-checked:bg-ink peer-checked:shadow-[inset_0_0_0_3px_white];
 }
 
+@utility read-btn {
+  @apply inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 transition hover:border-brand hover:text-brand;
+  & .when-reading { @apply hidden; }
+  &[data-reading] { @apply border-brand bg-brand/10 text-brand; }
+  &[data-reading] .when-reading { @apply inline; }
+  &[data-reading] .when-idle { @apply hidden; }
+}
+@utility word-chip {
+  @apply cursor-grab rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium shadow-sm transition hover:border-brand hover:text-brand;
+  &[data-used] { @apply border-transparent bg-slate-200 text-slate-400 line-through shadow-none; }
+}
+
 @layer components {
+  .no-voice .read-btn { display: none; }
   .exam-topbar { background: linear-gradient(90deg, var(--color-ink), var(--color-ink-2)); }
   .exam-shell[data-exam="pte"] .exam-topbar { background: linear-gradient(90deg, #0b3b4f, #0f5266); }
   .exam-banner { background: #fff; border-color: rgb(226 232 240); }

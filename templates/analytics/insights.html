@@ -1,0 +1,8 @@
+{% extends "app/base.html" %}
+{% block title %}Insights | IELTS Portal{% endblock %}
+{% block crumbs %}Insights{% endblock %}
+{% block content %}
+{% include "app/_page_head.html" with eyebrow="Your learning" title="Insights" lead="What your answers say about each skill, and what to practise next." %}
+<nav class="mb-6 flex flex-wrap gap-2" aria-label="Exam" data-testid="exam-filter">{% for e in exams %}<a href="?exam={{ e.slug }}" {% if e.pk == exam.pk %}aria-current="true"{% endif %} class="rounded-full px-3.5 py-1.5 text-sm font-medium {% if e.pk == exam.pk %}bg-ink text-white{% else %}border border-slate-200 bg-white text-slate-600 hover:text-brand{% endif %}">{{ e.name }}</a>{% endfor %}</nav>
+{% include "analytics/_insights_body.html" with can_practise=True %}
+{% endblock %}

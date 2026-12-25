@@ -30,6 +30,89 @@
     });
   }
 
+  /* Uploads still running; the section waits for them before it closes. */
+  const uploads = new Set();
+  const shown = (order) => window.dispatchEvent(new CustomEvent("item-shown", { detail: { order } }));
+
+  /* Browser recordings (webm / mp4) → 16 kHz mono WAV, so the server can analyse
+   * the voice without any extra software. Falls back to the original file. */
+  async function toWav(blob) {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    try {
+      const source = await ctx.decodeAudioData(await blob.arrayBuffer());
+      const rate = 16000;
+      const offline = new OfflineAudioContext(1, Math.max(1, Math.ceil(source.duration * rate)), rate);
+      const node = offline.createBufferSource();
+      node.buffer = source;
+      node.connect(offline.destination);
+      node.start();
+      const samples = (await offline.startRendering()).getChannelData(0);
+      const view = new DataView(new ArrayBuffer(44 + samples.length * 2));
+      const text = (at, s) => [...s].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
+      text(0, "RIFF"); view.setUint32(4, 36 + samples.length * 2, true); text(8, "WAVEfmt ");
+      view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+      view.setUint32(24, rate, true); view.setUint32(28, rate * 2, true);
+      view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+      text(36, "data"); view.setUint32(40, samples.length * 2, true);
+      for (let i = 0; i < samples.length; i++) {
+        const v = Math.max(-1, Math.min(1, samples[i]));
+        view.setInt16(44 + i * 2, v < 0 ? v * 32768 : v * 32767, true);
+      }
+      return new Blob([view], { type: "audio/wav" });
+    } finally {
+      ctx.close();
+    }
+  }
+
+  /* Optional speech-to-text in the student's own browser. "on_device" uses it only
+   * when the browser can do it locally; nothing is sent to an outside service. */
+  async function startListening(mode) {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const off = { stop: async () => "" };
+    if (!SR || !mode || mode === "off") return off;
+    const lang = "en-US";
+    try {
+      const rec = new SR();
+      if (mode === "on_device") {
+        if (!SR.available) return off;
+        const options = { langs: [lang], processLocally: true };
+        const state = await SR.available(options);
+        if (state !== "available") {
+          if (state === "downloadable" && SR.install) SR.install(options).catch(() => {});
+          return off;
+        }
+        rec.processLocally = true;
+      }
+      const parts = [];
+      let live = true, finish = null;
+      rec.lang = lang;
+      rec.continuous = true;
+      rec.interimResults = false;
+      rec.onresult = (e) => {
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          if (e.results[i].isFinal) parts.push(e.results[i][0].transcript.trim());
+        }
+      };
+      rec.onerror = (e) => { if (["not-allowed", "service-not-allowed", "network"].includes(e.error)) live = false; };
+      rec.onend = () => {
+        if (finish) finish();
+        else if (live) { try { rec.start(); } catch (e) { live = false; } }
+      };
+      rec.start();
+      return {
+        stop: () => new Promise((resolve) => {
+          const done = () => resolve(parts.join(" ").trim());
+          if (!live) return done();
+          finish = done;
+          setTimeout(done, 2500);
+          try { rec.stop(); } catch (e) { done(); }
+        }),
+      };
+    } catch (e) {
+      return off;
+    }
+  }
+
   window.reorder = function (button, delta) {
     const row = button.closest("[data-id]");
     const sibling = delta < 0 ? row.previousElementSibling : row.nextElementSibling;
@@ -37,6 +120,51 @@
     delta < 0 ? sibling.before(row) : sibling.after(row);
     syncReorder(row.closest("form"));
     row.closest("form").dispatchEvent(new Event("change", { bubbles: true }));
+  };
+
+  /* Drag paragraphs into place (the arrow buttons do the same by keyboard). */
+  document.addEventListener("dragstart", (e) => {
+    const row = e.target.closest?.("[data-reorder] [data-id]");
+    const word = e.target.closest?.("[data-word]");
+    if (row) { row.classList.add("opacity-50"); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", ""); window.__drag = row; }
+    if (word) e.dataTransfer.setData("text/word", word.dataset.word);
+  });
+  document.addEventListener("dragover", (e) => {
+    const over = e.target.closest?.("[data-reorder] [data-id]");
+    const row = window.__drag;
+    if (row && over && over !== row && over.parentElement === row.parentElement) {
+      e.preventDefault();
+      const box = over.getBoundingClientRect();
+      if (e.clientY < box.top + box.height / 2) over.before(row); else over.after(row);
+    } else if (row || e.target.closest?.("[data-gap]")) e.preventDefault();
+  });
+  document.addEventListener("dragend", () => {
+    const row = window.__drag;
+    window.__drag = null;
+    if (!row) return;
+    row.classList.remove("opacity-50");
+    syncReorder(row.closest("form"));
+    row.closest("form").dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  document.addEventListener("drop", (e) => {
+    const gap = e.target.closest?.("[data-gap]");
+    const word = e.dataTransfer?.getData("text/word");
+    if (!gap || !word) return;
+    e.preventDefault();
+    fillGap(gap.querySelector("select"), word);
+  });
+  function fillGap(select, word) {
+    const form = select.closest("form");
+    form.querySelectorAll("[data-gap] select").forEach((s) => { if (s !== select && s.value === word) s.value = ""; });
+    select.value = word;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  window.placeWord = function (button) {
+    const gaps = [...button.closest("form").querySelectorAll("[data-gap] select")];
+    const holder = gaps.find((s) => s.value === button.dataset.word);
+    if (holder) { holder.value = ""; holder.dispatchEvent(new Event("change", { bubbles: true })); return; }
+    const free = gaps.find((s) => !s.value);
+    if (free) fillGap(free, button.dataset.word);
   };
 
   document.addEventListener("alpine:init", () => {
@@ -78,6 +206,8 @@
           const sel = window.getSelection();
           if (!sel || sel.isCollapsed) this.hl.show = false;
         });
+        this.$watch("answered", () => this.usedWords());
+        this.usedWords();
         const clock = JSON.parse(document.getElementById("player-clock").textContent);
         this.applyClock(clock);
         document.querySelectorAll("form[data-item]").forEach(syncReorder);
@@ -90,7 +220,20 @@
           if (document.visibilityState === "visible") this.resync();
           else this.flush();
         });
-        window.addEventListener("beforeunload", () => this.flush());
+        window.addEventListener("beforeunload", (e) => {
+          this.flush();
+          if (uploads.size && !this.advancing) e.preventDefault();
+        });
+        if (!this.intro) setTimeout(() => shown(this.currentOrder()), 400);
+      },
+      currentOrder() {
+        return +document.querySelectorAll("form[data-item]")[this.idx].dataset.item;
+      },
+      usedWords() {
+        document.querySelectorAll("[data-word]").forEach((chip) => {
+          const used = [...chip.closest("form").querySelectorAll("[data-gap] select")].some((s) => s.value === chip.dataset.word);
+          chip.toggleAttribute("data-used", used);
+        });
       },
       setPref(key, value) {
         this[key] = value;
@@ -99,6 +242,7 @@
       dismissIntro() {
         this.intro = false;
         sessionStorage.setItem(this.introKey, "1");
+        shown(this.currentOrder());
       },
       keys(e) {
         if (!e.altKey || this.intro || this.confirmOpen) return;
@@ -235,12 +379,15 @@
       },
       go(i) {
         this.flush();
+        window.speechSynthesis?.cancel();
+        const before = this.idx;
         this.idx = Math.max(0, Math.min(this.count - 1, i));
         this.pane = "passage";
         this.hl.show = false;
         sessionStorage.setItem(this.sectionKey, this.idx);
         window.scrollTo({ top: 0, behavior: "smooth" });
         document.querySelectorAll(".exam-pane").forEach((p) => { p.scrollTop = 0; });
+        if (this.idx !== before) shown(this.currentOrder());
       },
       queue(order, form) {
         clearTimeout(this.pending[order]);
@@ -273,12 +420,17 @@
       async advance() {
         if (this.advancing) return;
         this.advancing = true;
+        shown(-1); // stops any recording or audio still running
+        await new Promise((r) => setTimeout(r, 0));
         const saves = Object.keys(this.pending).map((order) => {
           clearTimeout(this.pending[order]);
           delete this.pending[order];
           return this.save(+order, document.querySelector(`form[data-item="${order}"]`));
         });
-        await Promise.allSettled(saves);
+        await Promise.race([
+          Promise.allSettled([...saves, ...uploads]),
+          new Promise((r) => setTimeout(r, 12000)),
+        ]);
         sessionStorage.removeItem(this.sectionKey);
         this.$refs.advance.submit();
       },
@@ -291,6 +443,35 @@
       timer: null,
       media: null,
       chunks: [],
+      listener: null,
+      finished: null,
+      error: "",
+      auto: !!cfg.auto,
+      onShown(order) {
+        if (order !== cfg.order) {
+          if (this.state === "recording") this.stop();
+          else if (this.state === "preparing") { clearInterval(this.timer); this.state = "idle"; this.release(); }
+          return;
+        }
+        if (this.auto && !cfg.hasAudio && this.state === "idle") this.start();
+      },
+      onAudioEnded() {
+        if (this.auto && this.state === "idle") this.start();
+      },
+      skipPrep() {
+        if (this.state !== "preparing") return;
+        clearInterval(this.timer);
+        this.begin();
+      },
+      release() {
+        this.media?.stream.getTracks().forEach((t) => t.stop());
+      },
+      begin() {
+        this.state = "recording";
+        this.media.start();
+        this.listener = startListening(cfg.stt);
+        this.countFrom(cfg.max, () => this.stop());
+      },
       get label() {
         return {
           idle: "Not recorded yet",
@@ -321,32 +502,42 @@
         this.chunks = [];
         this.media.ondataavailable = (e) => e.data.size && this.chunks.push(e.data);
         this.media.onstop = () => this.upload();
-        const begin = () => {
-          this.state = "recording";
-          this.media.start();
-          this.countFrom(cfg.max, () => this.stop());
-        };
-        if (cfg.prep && this.state === "idle") {
+        window.speechSynthesis?.cancel();
+        if (cfg.prep && this.state !== "ready") {
           this.state = "preparing";
-          this.countFrom(cfg.prep, begin);
-        } else begin();
+          this.countFrom(cfg.prep, () => this.begin());
+        } else this.begin();
       },
       stop() {
         clearInterval(this.timer);
-        if (this.media && this.media.state === "recording") this.media.stop();
-        if (this.media) this.media.stream.getTracks().forEach((t) => t.stop());
+        if (this.media && this.media.state === "recording") {
+          // Registered now, so closing the section always waits for this upload.
+          const job = new Promise((resolve) => { this.finished = resolve; });
+          uploads.add(job);
+          job.then(() => uploads.delete(job));
+          this.media.stop();
+        }
+        this.release();
       },
       upload() {
         this.state = "uploading";
-        const blob = new Blob(this.chunks, { type: this.media.mimeType || "audio/webm" });
+        this.send().finally(() => this.finished && this.finished());
+      },
+      async send() {
+        const raw = new Blob(this.chunks, { type: this.media.mimeType || "audio/webm" });
+        const [wav, transcript] = await Promise.all([
+          toWav(raw).catch(() => null),
+          Promise.resolve(this.listener).then((l) => (l ? l.stop() : "")).catch(() => ""),
+        ]);
         const data = new FormData();
-        data.append("audio", blob, "recording.webm");
-        api.upload(`/attempts/${cfg.attempt}/items/${cfg.order}/audio/`, data)
+        data.append("audio", wav || raw, wav ? "recording.wav" : "recording.webm");
+        data.append("transcript", transcript);
+        return api.upload(`/attempts/${cfg.attempt}/items/${cfg.order}/audio/`, data, { timeoutMs: 60000 })
           .then((res) => {
             this.state = "ready";
             this.playback = res.url + "?t=" + Date.now();
-            this.$el.dataset.recorded = "1";
-            this.$el.dispatchEvent(new CustomEvent("answered", { bubbles: true }));
+            this.$root.dataset.recorded = "1";
+            this.$root.dispatchEvent(new CustomEvent("answered", { bubbles: true }));
           })
           .catch((err) => { this.state = "error"; this.error = err.message; });
       },
@@ -355,7 +546,25 @@
     window.Alpine.data("listening", (cfg) => ({
       allowSeek: cfg.allowSeek,
       playing: false,
-      exhausted: false,
+      exhausted: !!cfg.maxPlays && cfg.plays >= cfg.maxPlays,
+      wait: 0,
+      waiting: null, // must be declared: undeclared names are shared between items
+      onShown(order) {
+        clearInterval(this.waiting);
+        this.wait = 0;
+        if (order !== cfg.order) { this.$refs.audio.pause(); this.playing = false; return; }
+        if (!cfg.auto) return;
+        if (this.exhausted) { this.ended(); return; }
+        this.wait = 3;
+        this.waiting = setInterval(() => {
+          this.wait -= 1;
+          if (this.wait <= 0) { clearInterval(this.waiting); this.play(); }
+        }, 1000);
+      },
+      ended() {
+        this.playing = false;
+        this.$root.dispatchEvent(new CustomEvent("audio-ended", { bubbles: true }));
+      },
       note: cfg.maxPlays ? `You can play this recording ${cfg.maxPlays === 1 ? "once" : cfg.maxPlays + " times"}.` : "",
       progress: 0,
       timeText: "0:00",
@@ -379,7 +588,10 @@
           .then((res) => {
             this.playing = true;
             this.exhausted = res.max_plays && res.play_count >= res.max_plays;
-            this.$refs.audio.play();
+            return this.$refs.audio.play().catch(() => {
+              this.playing = false;
+              this.note = "The recording could not be played. Reload the page and tell your teacher if it happens again.";
+            });
           })
           .catch((err) => {
             if (err.data && err.data.code === "play_limit") { this.exhausted = true; this.note = "No plays left."; }

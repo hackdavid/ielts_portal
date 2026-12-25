@@ -1,3 +1,7 @@
+import zoneinfo
+
+from django.conf import settings
+from django.utils import timezone
 from django.utils.cache import patch_cache_control
 
 from .services import sync_auth_context
@@ -19,7 +23,8 @@ class AuthContextMiddleware:
             sync_auth_context(request)
         elif "auth_context" in request.session:
             del request.session["auth_context"]
-        response = self.get_response(request)
+        with timezone.override(self._zone(request)):
+            response = self.get_response(request)
         if request.user.is_authenticated:
             patch_cache_control(
                 response,
@@ -29,3 +34,14 @@ class AuthContextMiddleware:
                 must_revalidate=True,
             )
         return response
+
+    @staticmethod
+    def _zone(request):
+        """Show dates and times in the student's own time zone."""
+        if not request.user.is_authenticated:
+            return zoneinfo.ZoneInfo(settings.LOCAL_TIME_ZONE)
+        profile = getattr(request.user, "profile", None)
+        try:
+            return zoneinfo.ZoneInfo(profile.timezone or settings.LOCAL_TIME_ZONE)
+        except (AttributeError, ValueError, zoneinfo.ZoneInfoNotFoundError):
+            return zoneinfo.ZoneInfo(settings.LOCAL_TIME_ZONE)

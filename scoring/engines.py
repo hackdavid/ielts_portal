@@ -1,16 +1,17 @@
-"""Item scorers: deterministic marking + a stand-in (dummy) AI scorer.
+"""Item scorers for the objective question types (exact, rule-based marking).
+
+Writing and Speaking live in `scoring.productive`.
 
 Every scorer returns an `item_score` dict:
   raw, max_raw, scaled (0-100), scorer, details[] (review rows), traits{}, band, flags[]
 """
 
-import hashlib
 import re
 
 from catalog.models import QuestionType
 
 E = QuestionType.Engine
-AI_ENGINES = {E.WRITING_TEXT, E.SPEAKING_AUDIO}
+PRODUCTIVE = {E.WRITING_TEXT, E.SPEAKING_AUDIO}
 ARTICLES = {"a", "an", "the"}
 WORD = re.compile(r"[\w'’-]+")
 
@@ -19,12 +20,27 @@ def words(text):
     return WORD.findall(text or "")
 
 
+NUMBER_WORDS = {
+    w: str(i)
+    for i, w in enumerate(
+        "zero one two three four five six seven eight nine ten eleven twelve thirteen "
+        "fourteen fifteen sixteen seventeen eighteen nineteen twenty".split()
+    )
+}
+NUMBER_WORDS |= {
+    "thirty": "30", "forty": "40", "fifty": "50", "sixty": "60", "seventy": "70",
+    "eighty": "80", "ninety": "90",
+}  # fmt: skip
+
+
 def norm(value, cfg):
-    text = re.sub(r"\s+", " ", str(value or "").lower()).strip(" .,;:!?\"'")
+    text = str(value or "").lower().replace("’", "'").replace("–", "-")
+    text = re.sub(r"\s+", " ", text).strip(" .,;:!?\"'£$€%")
+    text = re.sub(r"(?<=\d),(?=\d{3})", "", text)
     parts = text.split(" ")
     if cfg.get("ignore_articles") and len(parts) > 1 and parts[0] in ARTICLES:
         text = " ".join(parts[1:])
-    return text
+    return NUMBER_WORDS.get(text, text)
 
 
 def show(value):
@@ -86,6 +102,8 @@ def _mcq_multi(stem, key, response, cfg):
     correct = {str(c) for c in key.get("correct", [])}
     chosen = {str(c) for c in (response.get("answer") or [])}
     hits = len(correct & chosen)
+    if not correct:
+        return _result(0, 0, [])
     if cfg.get("multi_mcq_scheme") == "all_or_nothing":
         raw = len(correct) if chosen == correct else 0
     else:
@@ -208,87 +226,5 @@ def deterministic(engine, stem, key, response, cfg):
     return _per_question(stem, key, response, cfg)
 
 
-# ---- Stand-in AI scorer (deterministic fake; swap for a real model later) ----
-
-
-def _clamp(x, lo, hi):
-    return max(lo, min(hi, x))
-
-
 def snap_half(x):
     return int(x * 2 + 0.5) / 2
-
-
-def _noise(seed, i):
-    return hashlib.sha256(f"{seed}|{i}".encode()).digest()[0] % 7 - 3
-
-
-def _ielts_traits(names, base, seed):
-    return {
-        name: snap_half(_clamp(4.0 + 3.0 * base + _noise(seed, i) * 0.25, 1, 9))
-        for i, name in enumerate(names)
-    }
-
-
-def _pte_traits(weights, base, seed):
-    return {
-        name: round(_clamp(1.5 + 3.0 * base + _noise(seed, i) * 0.15, 0, 5), 1)
-        for i, name in enumerate(weights)
-    }
-
-
-def _ai_result(traits, cfg, ielts, flags, **extra):
-    if ielts:
-        values = list(traits.values())
-        band = snap_half(sum(values) / len(values)) if values else 0.0
-        return _result(
-            band, 9, [], scorer="dummy", traits=traits, band=band, flags=flags, **extra
-        )
-    weights = extra.pop("weights")
-    raw = sum(weights[t] * traits.get(t, 0) for t in weights)
-    return _result(
-        round(raw, 2),
-        5 * sum(weights.values()),
-        [],
-        scorer="dummy",
-        traits=traits,
-        flags=flags,
-        **extra,
-    )
-
-
-def dummy_writing(stem, text, cfg, ielts, seed):
-    count = len(words(text))
-    target = stem.get("min_words") or (150 if ielts else 50)
-    names = cfg["writing_traits"]
-    extra = {"words": count} if ielts else {"words": count, "weights": names}
-    if count == 0:
-        return _ai_result({n: 0 for n in names}, cfg, ielts, ["empty"], **extra)
-    base = _clamp(count / target, 0.4, 1.0)
-    flags = ["under_length"] if count < target else []
-    if ielts:
-        traits = _ielts_traits(names, base, f"{seed}|{text}")
-        if count < target:
-            first = names[0]
-            traits[first] = min(traits[first], 5.5)
-        return _ai_result(traits, cfg, ielts, flags, **extra)
-    traits = _pte_traits(names, base, f"{seed}|{text}")
-    top = stem.get("max_words")
-    if "form" in traits and (count < target or (top and count > top)):
-        traits["form"] = 1.0
-        flags.append("form_out_of_range")
-    return _ai_result(traits, cfg, ielts, flags, **extra)
-
-
-def dummy_speaking(stem, size_bytes, cfg, ielts, seed):
-    names = cfg["speaking_traits"]
-    extra = {} if ielts else {"weights": names}
-    if not size_bytes:
-        return _ai_result({n: 0 for n in names}, cfg, ielts, ["no_recording"], **extra)
-    seconds = stem.get("talk_sec") or stem.get("record_sec") or 60
-    base = _clamp(size_bytes / (seconds * cfg["speaking_bytes_per_sec"]), 0.4, 1.0)
-    flags = ["short_recording"] if base <= 0.4 else []
-    make = _ielts_traits if ielts else _pte_traits
-    return _ai_result(
-        make(names, base, f"{seed}|{size_bytes}"), cfg, ielts, flags, **extra
-    )

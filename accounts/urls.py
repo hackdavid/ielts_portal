@@ -5,6 +5,11 @@ from . import views
 app_name = "accounts"
 
 urlpatterns = [
+    path(
+        "accounts/login/password/",
+        views.PasswordLoginView.as_view(),
+        name="password_login",
+    ),
     path("accounts/login/", views.LoginView.as_view(), name="login"),
     path("accounts/register/", views.RegisterView.as_view(), name="register"),
     path("accounts/home/", views.HomeRedirectView.as_view(), name="home"),

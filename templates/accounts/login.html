@@ -30,6 +30,16 @@
     {% else %}
     <p role="alert" class="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">Google sign-in is not configured (set the FIREBASE_* environment variables).</p>
     {% endif %}
+    {% if password_form %}
+    <form method="post" action="{% url 'accounts:password_login' %}" class="space-y-3 border-t border-slate-200 pt-5 text-left" data-testid="password-login">
+      {% csrf_token %}<input type="hidden" name="next" value="{{ firebase_client_config.next }}">
+      <p class="text-sm font-semibold text-ink">Demo account</p>
+      {% if password_form.non_field_errors %}<p role="alert" class="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{{ password_form.non_field_errors.0 }}</p>{% endif %}
+      <label class="block text-sm">Username<input name="username" autocomplete="username" required class="field mt-1"></label>
+      <label class="block text-sm">Password<input name="password" type="password" autocomplete="current-password" required class="field mt-1"></label>
+      <button class="btn-dark w-full">Sign in</button>
+    </form>
+    {% endif %}
     <p class="text-xs text-slate-500">By continuing you agree to use practice scores as approximations only.</p>
   </div>
 </div>

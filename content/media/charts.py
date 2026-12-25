@@ -14,6 +14,7 @@ def render(chart):
     """ChartSpec (dict or model) → (png bytes, width, height)."""
     c = chart if isinstance(chart, dict) else chart.model_dump()
     fig, ax = plt.subplots(figsize=(8, 5), dpi=110)
+    ax.set_axisbelow(True)
     cats, series, unit = c["categories"], c["series"], c.get("unit") or ""
     kind = c["chart_type"]
     if kind == "pie":
@@ -43,7 +44,9 @@ def render(chart):
         table.set_fontsize(11)
     elif kind == "line":
         for i, s in enumerate(series):
-            ax.plot(cats, s["values"], marker="o", color=COLOURS[i % 6], label=s["name"])
+            ax.plot(
+                cats, s["values"], marker="o", color=COLOURS[i % 6], label=s["name"]
+            )
     else:
         n = max(len(series), 1)
         width = 0.8 / n

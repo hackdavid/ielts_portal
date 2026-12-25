@@ -64,24 +64,36 @@ def _inline(text, blanks, saved, bank=None):
     return parts
 
 
-def asset_url(asset_id):
-    if not asset_id:
-        return None
-    asset = Asset.objects.filter(pk=asset_id).only("file").first()
-    return asset.file.url if asset and asset.file else None
+def _asset_ids(stem):
+    return [i for i in (stem.get("_audio_asset"), stem.get("_image_asset")) if i]
 
 
-def build(item):
+def build_all(items):
+    """View models for a section; media links are fetched in one query."""
+    items = list(items)
+    ids = {i for item in items for i in _asset_ids(item.stem_snapshot or {})}
+    urls = {
+        str(a.pk): a.file.url
+        for a in Asset.objects.filter(pk__in=ids).only("file")
+        if a.file
+    }
+    return [build(item, urls) for item in items]
+
+
+def build(item, urls):
     stem = item.stem_snapshot or {}
     saved = item.response or {}
     engine = stem.get("_engine", "")
     view = {
         "order": item.order,
+        "key": str(item.order),
         "engine": engine,
         "qtype": stem.get("_qtype", ""),
         "part": stem.get("_part"),
-        "audio": asset_url(stem.get("_audio_asset")) or stem.get("_audio"),
-        "image": asset_url(stem.get("_image_asset")),
+        "audio": urls.get(stem.get("_audio_asset")) or stem.get("_audio"),
+        "image": urls.get(stem.get("_image_asset")),
+        "plays": int((item.response_flags or {}).get("play_count", 0)),
+        "minutes": round(item.time_limit_sec / 60) if item.time_limit_sec else None,
         "passage": stem.get("passage"),
         "instructions": stem.get("instructions"),
         "context": stem.get("context"),
@@ -103,7 +115,9 @@ def build(item):
             questions_list=stem.get("questions") or [],
             cue_card=stem.get("cue_card"),
             prep_sec=stem.get("prep_sec") or 0,
-            record_sec=stem.get("talk_sec") or stem.get("record_sec") or 120,
+            record_sec=stem.get("talk_sec")
+            or stem.get("record_sec")
+            or max(60, 30 * len(stem.get("questions") or [])),
             has_recording=bool(item.audio_id),
         )
     elif engine == E.REORDER:
@@ -146,6 +160,7 @@ def build(item):
             kind="inline",
             parts=_inline(stem["text"], stem.get("blanks"), saved, stem.get("bank")),
             word_limit=stem.get("word_limit"),
+            bank=stem.get("bank"),
         )
     elif stem.get("options"):
         multi = engine == E.MCQ_MULTI

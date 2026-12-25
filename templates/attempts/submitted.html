@@ -17,6 +17,12 @@
         <p class="text-xs font-semibold tracking-[0.14em] text-slate-300 uppercase">{% if breakdown.scale == "ielts_band" %}Overall band (practice){% else %}Overall score (practice, 10–90){% endif %}</p>
         <p class="mt-2 font-display text-7xl font-extrabold text-gradient">{{ overall }}</p>
       </div>
+      {% elif practice.percent is not None %}
+      <div class="mt-8" data-testid="practice-percent">
+        <p class="text-xs font-semibold tracking-[0.14em] text-slate-300 uppercase">Average mark in this session</p>
+        <p class="mt-2 font-display text-7xl font-extrabold text-gradient">{{ practice.percent }}%</p>
+        <p class="mt-2 text-sm text-slate-400">A short session is too small for an exam score, but it does update your skill map.</p>
+      </div>
       {% endif %}
     {% elif attempt.status == "failed" %}
       <p class="mx-auto mt-6 max-w-md rounded-xl bg-red-500/15 p-3 text-sm text-red-100" data-testid="scoring-failed">We couldn't score this attempt yet. Your answers are saved and an admin can re-score it.</p>
@@ -25,7 +31,25 @@
     {% endif %}
   </section>
 
-  {% if breakdown %}
+  {% if practice %}
+  <section data-animate class="card overflow-hidden" data-testid="session-items">
+    <h2 class="px-6 pt-6 font-display text-lg font-bold text-ink">This session</h2>
+    <ul class="mt-3 divide-y divide-slate-100 border-t border-slate-100">
+      {% for r in practice.rows %}
+      <li class="flex items-center gap-4 px-6 py-3.5"><div class="min-w-0 flex-1"><p class="font-medium text-ink">{{ r.name }}</p>{% if r.reason %}<p class="text-xs text-slate-500">{{ r.reason }}</p>{% endif %}</div>
+      <span class="font-display font-bold {% if r.percent is None %}text-slate-400{% elif r.percent >= 75 %}text-emerald-700{% elif r.percent >= 40 %}text-amber-700{% else %}text-red-700{% endif %}">{% if r.percent is None %}Not marked{% else %}{{ r.percent }}%{% endif %}</span></li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+  {% if priorities %}
+  <section data-animate class="card border-brand/20 bg-brand/5 p-6" data-testid="priorities">
+    <h2 class="font-display text-lg font-bold text-ink">What to work on first</h2>
+    <ul class="mt-3 space-y-2.5 text-sm">{% for n in priorities %}<li class="flex gap-3"><span class="mt-0.5 text-brand">{% include "components/icon.html" with name="target" cls="h-4 w-4" %}</span><span><strong class="text-ink">{{ n.trait|cut_underscore }}:</strong> {{ n.text }} <span class="text-slate-500">(item {{ n.order }})</span></span></li>{% endfor %}</ul>
+  </section>
+  {% endif %}
+
+  {% if breakdown and not practice %}
   <section data-animate class="card p-6">
     <h2 class="font-display text-lg font-bold text-ink">{% if breakdown.scale == "ielts_band" %}Section bands{% else %}Communicative skills{% endif %}</h2>
     <div class="mt-4 grid gap-3 sm:grid-cols-2" data-testid="section-scores">
@@ -45,16 +69,18 @@
   {% for block in trait_rows %}
   <section data-animate class="card p-6" data-testid="traits">
     <h2 class="font-display text-lg font-bold text-ink">{{ block.section }} criteria</h2>
-    <dl class="mt-4 grid gap-2 text-sm sm:grid-cols-2">{% for name, value in block.traits.items %}<div class="flex justify-between rounded-xl bg-slate-50 px-4 py-2.5"><dt class="text-slate-600">{{ name }}</dt><dd class="font-semibold text-ink">{{ value }}</dd></div>{% endfor %}</dl>
+    <dl class="mt-4 grid gap-2 text-sm sm:grid-cols-2">{% for name, value in block.traits.items %}<div class="flex justify-between rounded-xl bg-slate-50 px-4 py-2.5"><dt class="text-slate-600">{{ name|cut_underscore }}</dt><dd class="font-semibold text-ink">{{ value }}</dd></div>{% endfor %}</dl>
+    {% if block.missing %}<p class="mt-3 text-xs text-slate-500">Not assessed: {{ block.missing|join:", " }}. These need speech-to-text, which was not available in this browser, so they are left out of the band.</p>{% endif %}
   </section>
   {% endfor %}
   {% endif %}
 
   {% include "components/disclaimer.html" %}
-  <p class="text-xs text-slate-500">Writing and Speaking use a stand-in practice marker for now; a real AI marker will replace it.</p>
+  <p class="text-xs text-slate-500">Writing and Speaking are marked by fixed rules: length, coverage of the task, range of language, common mistakes, pace, pauses and voice. The same answer always gets the same mark. An examiner may see things that rules cannot.</p>
   <div class="flex flex-wrap justify-center gap-3">
     {% if breakdown %}<a href="{% url 'attempts:review' attempt.pk %}" class="btn-primary" data-testid="review-link">{% include "components/icon.html" with name="eye" cls="h-4 w-4" %}Review answers</a>{% endif %}
-    <a href="{% url 'analytics:dashboard' %}" class="btn-ghost">See your next step</a>
+    {% if auth_context.role == "student" %}<form method="post" action="{% url 'analytics:smart_start' %}">{% csrf_token %}<input type="hidden" name="exam" value="{{ attempt.exam.slug }}"><button class="btn-ghost" data-testid="smart-again">{% include "components/icon.html" with name="route" cls="h-4 w-4" %}Practise my weak areas</button></form>
+    <a href="{% url 'analytics:dashboard' %}" class="btn-ghost">Dashboard</a>{% endif %}
   </div>
 </div>
 {% endblock %}

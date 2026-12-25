@@ -1,0 +1,1 @@
+<button type="button" class="read-btn {{ cls }}" {% if text %}data-read-text="{{ text }}"{% else %}data-read="#{{ target }}"{% endif %} aria-label="{{ label|default:'Read aloud' }}">{% include "components/icon.html" with name="headphones" cls="h-4 w-4" %}<span class="when-idle">{{ label|default:"Read aloud" }}</span><span class="when-reading">Stop</span></button>

@@ -4,7 +4,7 @@
 
 {% block focus_title %}Get started{% endblock %}
 {% block content %}
-<div class="mx-auto mt-6 max-w-lg" x-data="{ step: {% if form.errors %}2{% else %}1{% endif %} }">
+<div class="mx-auto mt-6 max-w-lg" x-data="{ step: {% if form.primary_exam.errors %}1{% elif form.errors %}2{% else %}1{% endif %} }">
   <div data-animate class="card p-8">
     <p class="text-sm font-medium text-brand">Step <span x-text="step"></span> of 2</p>
     <h1 class="mt-1 font-display text-3xl font-extrabold text-ink">Set up your practice</h1>

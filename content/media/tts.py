@@ -31,9 +31,7 @@ def voice_path():
 def piper_ready():
     path = voice_path()
     return (
-        settings.CONTENT_TTS_ENABLED
-        and path.exists()
-        and Path(f"{path}.json").exists()
+        settings.CONTENT_TTS_ENABLED and path.exists() and Path(f"{path}.json").exists()
     )
 
 

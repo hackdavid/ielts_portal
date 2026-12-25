@@ -2,10 +2,30 @@
 
 import os
 import sys
+import tempfile
 from pathlib import Path
+from urllib.parse import unquote, urlparse
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
+
+
+def _load_dotenv(path):
+    """Minimal .env loader: KEY=VALUE lines, '#' comments; real env vars win."""
+    if not path.exists():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        key = key.strip()
+        value = value.strip().strip('"').strip("'")
+        if key:
+            os.environ.setdefault(key, value)
+
+
+_load_dotenv(BASE_DIR / ".env")
 
 
 # Quick-start development settings - unsuitable for production
@@ -32,7 +52,7 @@ INSTALLED_APPS = [
     "django.contrib.contenttypes",
     "django.contrib.sessions",
     "django.contrib.messages",
-    "django.contrib.staticfiles",
+    "core.apps.StaticFilesConfig",
     # Project apps
     "core",
     "accounts",
@@ -51,6 +71,7 @@ AUTH_USER_MODEL = "accounts.User"
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -82,13 +103,30 @@ TEMPLATES = [
 WSGI_APPLICATION = "config.wsgi.application"
 
 
-# Database: SQLite for local development; PostgreSQL planned for prod.
-DATABASES = {
-    "default": {
+# Database: SQLite locally; set DATABASE_URL=postgres://user:pass@host:5432/name in
+# production (install the driver with `uv sync --extra postgres`).
+def _database():
+    url = urlparse(os.environ.get("DATABASE_URL", ""))
+    if url.scheme in ("postgres", "postgresql"):
+        return {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": unquote(url.path.lstrip("/")),
+            "USER": unquote(url.username or ""),
+            "PASSWORD": unquote(url.password or ""),
+            "HOST": url.hostname or "",
+            "PORT": str(url.port or ""),
+            "CONN_MAX_AGE": 60,
+            "CONN_HEALTH_CHECKS": True,
+        }
+    return {
         "ENGINE": "django.db.backends.sqlite3",
         "NAME": os.environ.get("DJANGO_SQLITE_PATH", BASE_DIR / "db.sqlite3"),
+        # Wait for a busy writer instead of failing when many students autosave.
+        "OPTIONS": {"timeout": 20, "transaction_mode": "IMMEDIATE"},
     }
-}
+
+
+DATABASES = {"default": _database()}
 
 
 # Password validation
@@ -115,7 +153,8 @@ AUTH_PASSWORD_VALIDATORS = [
 
 LANGUAGE_CODE = "en-gb"
 
-TIME_ZONE = "UTC"
+TIME_ZONE = "UTC"  # storage; pages use the student's zone or LOCAL_TIME_ZONE
+LOCAL_TIME_ZONE = os.environ.get("LOCAL_TIME_ZONE", "Asia/Kathmandu")
 
 USE_I18N = True
 
@@ -140,7 +179,15 @@ STORAGES = {
     "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
 }
 TESTING = len(sys.argv) > 1 and sys.argv[1] == "test"
-if R2_BUCKET_NAME and not TESTING and os.environ.get("MEDIA_STORAGE", "r2") == "r2":
+if TESTING:  # tests must never write into the real media folder
+    MEDIA_ROOT = Path(tempfile.mkdtemp(prefix="ielts-test-media-"))
+    PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+MEDIA_IS_REMOTE = (
+    bool(R2_BUCKET_NAME)
+    and not TESTING
+    and os.environ.get("MEDIA_STORAGE", "r2") == "r2"
+)
+if MEDIA_IS_REMOTE:
     STORAGES["default"] = {
         "BACKEND": "storages.backends.s3.S3Storage",
         "OPTIONS": {
@@ -191,6 +238,9 @@ CONTENT_DEDUP = {
     "copy_run_words": 12,
 }
 
+# Username + password form on the sign-in page (local demo accounts). Production
+# uses Google sign-in only, unless this is switched on deliberately.
+PASSWORD_LOGIN = os.environ.get("PASSWORD_LOGIN", "0") == "1"
 LOGIN_URL = "accounts:login"
 LOGIN_REDIRECT_URL = "accounts:home"
 

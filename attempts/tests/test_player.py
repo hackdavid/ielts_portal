@@ -190,11 +190,12 @@ class PlayerTests(TestCase):
         self.client.post(url)
         attempt = Attempt.objects.get(user=self.user)
         self.assertEqual(attempt.mode, PracticeMode.QUESTION)
-        self.assertEqual(attempt.items.count(), qtype.questions.count())
+        practice = qtype.questions.filter(pool="practice")
+        self.assertEqual(attempt.items.count(), practice.count())
         self.assertEqual(
-            attempt.duration_sec, qtype.default_time_sec * qtype.questions.count()
+            attempt.duration_sec, qtype.default_time_sec * practice.count()
         )
-        one = qtype.questions.first()
+        one = practice.first()
         self.client.post(url, {"question": one.pk})
         single = Attempt.objects.filter(user=self.user).latest("created_at")
         self.assertEqual(
@@ -239,14 +240,14 @@ class PlayerTests(TestCase):
         response = self.client.get(reverse("attempts:done", args=[attempt.pk]))
         self.assertContains(response, "Answered 0 of")
 
-    def test_dev_media_hides_recordings(self):
+    def test_local_media_hides_recordings(self):
         from django.http import Http404
         from django.test import RequestFactory
 
-        from core.views import dev_media
+        from core.views import local_media
 
         with self.assertRaises(Http404):
-            dev_media(RequestFactory().get("/"), "assets/2026/10/recordings/x.webm")
+            local_media(RequestFactory().get("/"), "assets/2026/10/recordings/x.webm")
 
     def test_dashboard_lists_attempts(self):
         self.user.profile.onboarded_at = timezone.now()

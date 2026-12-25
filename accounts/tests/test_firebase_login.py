@@ -163,7 +163,13 @@ class PagesAndPermissionsTests(TestCase):
         self.assertEqual(
             response["Cross-Origin-Opener-Policy"], "same-origin-allow-popups"
         )
-        self.assertNotContains(response, 'type="password"')
+        # The demo-account form is for local use; production leaves it out.
+        self.assertContains(response, 'type="password"')
+        with self.settings(PASSWORD_LOGIN=False):
+            page = self.client.get(reverse("accounts:login"))
+            self.assertNotContains(page, 'type="password"')
+            denied = self.client.post(reverse("accounts:password_login"), {})
+            self.assertEqual(denied.status_code, 404)
 
     def test_register_redirects_to_login(self):
         response = self.client.get(reverse("accounts:register") + "?next=/dashboard/")

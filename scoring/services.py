@@ -8,14 +8,14 @@ from django.db import transaction
 from django.utils import timezone
 
 from attempts.models import Attempt, AttemptItem
-from catalog.models import Exam, Section
+from catalog.models import Exam, PracticeMode, Section
 
-from . import engines
+from . import engines, productive, speech
 from .defaults import DEFAULT_VERSION, defaults_for
 from .models import ScoreBreakdown, ScoringConfig
 
 log = logging.getLogger(__name__)
-SCORER_VERSIONS = {"det": "1", "dummy": "1"}
+SCORER_VERSIONS = {"det": "2", "rules": "1"}
 SECTION_LABELS = dict(Section.choices)
 SECTION_ORDER = ["listening", "reading", "writing", "speaking"]
 SCORABLE = {Attempt.Status.SUBMITTED, Attempt.Status.SCORING, Attempt.Status.FAILED}
@@ -48,33 +48,45 @@ def get_config(exam, tenant=None):
     return config.version, weights
 
 
-def _audio_size(item):
+def voice_metrics(item):
+    """Voice measurements for a recording; analysed once, then reused."""
     if not item.audio_id:
-        return 0
+        return None
+    saved = (item.audio.meta or {}).get("voice")
+    if saved:
+        return saved
     try:
-        return item.audio.file.size
+        with item.audio.file.open("rb") as fh:
+            metrics = speech.analyse(fh.read())
     except (OSError, ValueError):
-        return 0
+        return {"ok": False, "reason": "unreadable"}
+    item.audio.meta = {**(item.audio.meta or {}), "voice": metrics}
+    item.audio.save(update_fields=["meta"])
+    return metrics
 
 
 def score_item(item, cfg, ielts):
     stem = item.stem_snapshot or {}
     engine = stem.get("_engine", "")
-    seed = f"{item.attempt_id}|{item.order}"
+    snapshot = item.answer_key_snapshot or {}
+    meta = snapshot.get("_meta") or {}
+    key = {k: v for k, v in snapshot.items() if k != "_meta"}
+    response = item.response if isinstance(item.response, dict) else {}
     if engine == engines.E.WRITING_TEXT:
-        text = (item.response or {}).get("text", "")
-        result = engines.dummy_writing(stem, text, cfg, ielts, seed)
+        text = str(response.get("text") or "")
+        result = productive.score_writing(stem, meta, text, cfg, ielts)
     elif engine == engines.E.SPEAKING_AUDIO:
-        result = engines.dummy_speaking(stem, _audio_size(item), cfg, ielts, seed)
+        spoken = productive.clean_transcript(response.get("transcript"))
+        metrics = voice_metrics(item)
+        result = productive.score_speaking(stem, meta, key, metrics, spoken, cfg, ielts)
     else:
-        key = {
-            k: v for k, v in (item.answer_key_snapshot or {}).items() if k != "_meta"
-        }
-        result = engines.deterministic(engine, stem, key, item.response, cfg)
+        result = engines.deterministic(engine, stem, key, response, cfg)
     if not _answered(item):
         result.setdefault("flags", []).append("unanswered")
     item.item_score = result
-    item.score_status = item.ScoreStatus.SCORED
+    item.score_status = (
+        item.ScoreStatus.SKIPPED if result.get("excluded") else item.ScoreStatus.SCORED
+    )
     return result
 
 
@@ -101,8 +113,9 @@ def _weighted(values):
     return sum(v * w for v, w in values) / total if total else 0.0
 
 
-def _ielts_rollup(items, cfg):
+def _ielts_rollup(items, cfg, full=True):
     sections, traits = {}, {}
+    items = [i for i in items if not i.item_score.get("excluded")]
     for code in SECTION_ORDER:
         rows = [i for i in items if i.section_code == code]
         if not rows:
@@ -113,7 +126,12 @@ def _ielts_rollup(items, cfg):
             total = cfg["band_raw_total"]
             scaled = round(raw * total / max_raw) if max_raw else 0
             band = _band_lookup(cfg["band_tables"][code], scaled)
-            sections[code] = {"band": band, "raw": raw, "max_raw": max_raw}
+            sections[code] = {
+                "band": band,
+                "raw": raw,
+                "max_raw": max_raw,
+                "percent": round(100 * raw / max_raw, 1) if max_raw else 0.0,
+            }
             if max_raw != total:
                 sections[code]["raw_out_of_40"] = scaled
             continue
@@ -124,10 +142,13 @@ def _ielts_rollup(items, cfg):
         ]
         sections[code] = {"band": engines.snap_half(_weighted(values))}
         names = cfg[f"{code}_traits"]
-        traits[code] = {
-            n: round(sum(i.item_score["traits"].get(n, 0) for i in rows) / len(rows), 1)
-            for n in names
-        }
+        traits[code] = {}
+        for n in names:
+            marks = [
+                i.item_score["traits"][n] for i in rows if n in i.item_score["traits"]
+            ]
+            if marks:
+                traits[code][n] = round(sum(marks) / len(marks), 1)
     bands = [s["band"] for s in sections.values()]
     overall = round_overall(sum(bands) / len(bands)) if bands else None
     return overall, sections, None, traits or None
@@ -138,18 +159,23 @@ def pte_display(x, scale):
     return max(scale["min"], min(scale["max"], value))
 
 
-def _pte_rollup(items, cfg):
+def _pte_rollup(items, cfg, full=True):
     scale = cfg["pte_scale"]
     item_weights = cfg.get("item_weights", {})
+    items = [
+        i for i in items if i.item_score["max_raw"] and not i.item_score.get("excluded")
+    ]
+    skill_map = cfg.get("skill_map", {}) if full else {}
+    pools = {code: [] for code in SECTION_ORDER}
+    for item in items:
+        code = item.question.question_type.code
+        value = (item.item_score["scaled"], item_weights.get(code, 1))
+        for skill in skill_map.get(code) or [item.section_code]:
+            pools[skill].append(value)
     sections, raw_means = {}, []
-    for code in SECTION_ORDER:
-        rows = [i for i in items if i.section_code == code and i.item_score["max_raw"]]
-        if not rows:
+    for code, values in pools.items():
+        if not values:
             continue
-        values = [
-            (i.item_score["scaled"], item_weights.get(i.question.question_type.code, 1))
-            for i in rows
-        ]
         mean = _weighted(values)
         sections[code] = {"score": pte_display(mean, scale), "percent": round(mean, 1)}
         raw_means.append((mean, cfg["section_weights"].get(code, 1)))
@@ -178,6 +204,7 @@ def _summary(item):
         "scaled": score["scaled"],
         "band": score.get("band"),
         "scorer": score["scorer"],
+        "excluded": bool(score.get("excluded")),
     }
 
 
@@ -209,15 +236,14 @@ def _score(attempt):
     ielts = attempt.exam.kind == Exam.Kind.IELTS
     version, cfg = get_config(attempt.exam, attempt.tenant)
     items = list(attempt.items.select_related("question__question_type", "audio"))
-    deterministic = [
-        i for i in items if i.stem_snapshot.get("_engine") not in engines.AI_ENGINES
-    ]
-    ai = [i for i in items if i not in deterministic]
-    for item in deterministic + ai:
+    for item in items:
         score_item(item, cfg, ielts)
     AttemptItem.objects.bulk_update(items, ["item_score", "score_status"])
     rollup = _ielts_rollup if ielts else _pte_rollup
-    overall, sections, enabling, traits = rollup(items, cfg)
+    full = attempt.mode == PracticeMode.FULL_MOCK
+    overall, sections, enabling, traits = rollup(items, cfg, full)
+    if attempt.mode in (PracticeMode.QUESTION, PracticeMode.ADAPTIVE):
+        overall = None  # a few questions are not enough for an exam score
     ScoreBreakdown.objects.update_or_create(
         attempt=attempt,
         defaults={
@@ -238,3 +264,6 @@ def _score(attempt):
         k: v for k, v in attempt.meta.items() if not k.startswith("scoring_")
     }
     attempt.save(update_fields=["status", "scored_at", "meta", "updated_at"])
+    from analytics.adaptive import rebuild_skills
+
+    rebuild_skills(attempt.user, attempt.exam)

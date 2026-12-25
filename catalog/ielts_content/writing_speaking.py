@@ -6,7 +6,7 @@ WRITING_ACADEMIC = [
         "part": 1,
         "title": "Task 1: Household energy use by source, 2000–2020",
         "prompt": (
-            "The table below shows the percentage of household energy that came from four sources "
+            "The chart below shows the percentage of household energy that came from four sources "
             "in one country in 2000, 2010 and 2020. Summarise the information by selecting and "
             "reporting the main features, and make comparisons where relevant."
         ),

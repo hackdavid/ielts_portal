@@ -6,5 +6,7 @@ app_name = "analytics"
 
 urlpatterns = [
     path("dashboard/", views.DashboardView.as_view(), name="dashboard"),
+    path("dashboard/insights/", views.InsightsView.as_view(), name="insights"),
+    path("dashboard/smart/", views.SmartStartView.as_view(), name="smart_start"),
     path("dashboard/results/", views.ResultsView.as_view(), name="results"),
 ]

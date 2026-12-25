@@ -21,11 +21,16 @@ STUDENT_NAV = [
         "layers",
         {"catalog:mock_list", "catalog:mock_detail", "plans:locked"},
     ),
+    ("Insights", "trend", {"analytics:insights"}),
     ("Results", "chart", {"analytics:results", "attempts:done", "attempts:review"}),
 ]
 ORG_NAV = [
     ("Overview", "home", {"institute:console"}),
-    ("Students", "users", {"institute:students", "institute:student_detail"}),
+    (
+        "Students",
+        "users",
+        {"institute:students", "institute:student_detail", "institute:attempt"},
+    ),
     ("Access & invites", "mail", {"institute:access"}),
 ]
 
@@ -46,6 +51,7 @@ def _student_urls(user):
         if exam
         else exams,
         reverse("catalog:mock_list", args=[exam.slug]) if exam else exams,
+        reverse("analytics:insights"),
         reverse("analytics:results"),
     ]
 

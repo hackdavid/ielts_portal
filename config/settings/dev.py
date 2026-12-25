@@ -5,6 +5,8 @@ from .base import FIREBASE_WEB_CONFIG, os
 
 DEBUG = os.environ.get("DJANGO_DEBUG", "True").lower() in ("1", "true", "yes")
 
+PASSWORD_LOGIN = os.environ.get("PASSWORD_LOGIN", "1") == "1"
+
 EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 
 # Public web config of the shared dev Firebase project; env vars override it.

@@ -4,7 +4,7 @@ Band tables are practice approximations of commonly published conversions,
 not official IELTS tables. Rows are [min_raw_out_of_40, band], highest first.
 """
 
-DEFAULT_VERSION = "2026.10.1"
+DEFAULT_VERSION = "2026.12.1"
 
 LISTENING_BANDS = [
     [39, 9.0],
@@ -91,13 +91,25 @@ IELTS = {
         "Grammatical Range & Accuracy",
         "Pronunciation",
     ],
-    "speaking_bytes_per_sec": 2000,
 }
 
 PTE = {
     **COMMON,
     "scale": "pte_10_90",
-    "item_weights": {},
+    "item_weights": {
+        "WE": 5,
+        "WEM": 4,
+        "SWT": 3,
+        "SST": 3,
+        "DI": 2,
+        "RL": 3,
+        "SGD": 3,
+        "RTS": 2,
+        "RS": 2,
+        "RW_FIB": 2,
+        "R_FIB": 2,
+        "WFD": 2,
+    },
     "section_weights": {"listening": 1, "reading": 1, "speaking": 1, "writing": 1},
     "pte_scale": {"offset": 10, "factor": 0.8, "min": 10, "max": 90},
     "speaking_traits": {"content": 0.4, "oral_fluency": 0.3, "pronunciation": 0.3},
@@ -116,7 +128,21 @@ PTE = {
         "Spelling": ["spelling"],
         "Written discourse": ["form", "content"],
     },
-    "speaking_bytes_per_sec": 2000,
+    # Integrated items count towards more than one skill in a full mock.
+    "skill_map": {
+        "RA": ["speaking", "reading"],
+        "RS": ["speaking", "listening"],
+        "RL": ["speaking", "listening"],
+        "SGD": ["speaking", "listening"],
+        "ASQ": ["speaking", "listening"],
+        "SWT": ["writing", "reading"],
+        "RW_FIB": ["reading", "writing"],
+        "SST": ["listening", "writing"],
+        "FIB_L": ["listening", "writing"],
+        "WFD": ["listening", "writing"],
+        "HCS": ["listening", "reading"],
+        "HIW": ["listening", "reading"],
+    },
 }
 
 

@@ -1,0 +1,30 @@
+{% extends "admin/base_site.html" %}
+{% load admin_urls %}
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; <a href="{% url opts|admin_urlname:'changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a> &rsaquo; <a href="{% url back pk %}">Edit</a> &rsaquo; Timing</div>{% endblock %}
+{% block content %}
+<style>.timing input{width:7em}.timing td,.timing th{padding:10px 14px;vertical-align:middle}.timing small{color:var(--body-quiet-color)}.timing .submit-row input{width:auto}.presets button{margin-right:6px}</style>
+<p>{% if is_mock %}Leave a box empty to use the {{ exam.name }} standard. Changes apply to attempts that start after you save; a test already in progress keeps its time.{% else %}These are the default times for every {{ exam.name }} mock. A mock with its own times is not affected.{% endif %}</p>
+<p><strong>Total now: {{ total }} minutes</strong></p>
+<form method="post" class="timing">{% csrf_token %}
+  {% if presets %}<p class="presets">Fill with: {% for name, factor in presets %}<button type="button" class="button" data-factor="{{ factor }}">{{ name }}</button>{% endfor %}</p>{% endif %}
+  <table>
+    <thead><tr><th>Section</th>{% if is_mock %}<th>Standard</th>{% endif %}<th>Minutes</th><th>Review minutes</th>{% if not is_mock %}<th>Note</th>{% endif %}</tr></thead>
+    <tbody>{% for r in rows %}<tr>
+      <th scope="row">{{ r.label }}</th>
+      {% if is_mock %}<td>{{ r.standard }}{% if r.standard_review %} + {{ r.standard_review }}{% endif %} min</td>{% endif %}
+      <td data-standard="{{ r.standard|default_if_none:'' }}">{{ r.form.minutes }}{{ r.form.minutes.errors }}</td>
+      <td>{{ r.form.review }}{{ r.form.review.errors }}</td>
+      {% if not is_mock %}<td><small>{{ r.note }}</small></td>{% endif %}
+    </tr>{% endfor %}</tbody>
+  </table>
+  <div class="submit-row"><input type="submit" value="Save times" class="default">{% if is_mock %}<input type="submit" name="reset" value="Use standard times" formnovalidate>{% endif %}</div>
+</form>
+<script>
+document.querySelectorAll("[data-factor]").forEach((b) => b.addEventListener("click", () => {
+  document.querySelectorAll("td[data-standard]").forEach((cell) => {
+    const f = +b.dataset.factor;
+    cell.querySelector("input").value = f === 1 ? "" : Math.round(cell.dataset.standard * f * 2) / 2;
+  });
+}));
+</script>
+{% endblock %}

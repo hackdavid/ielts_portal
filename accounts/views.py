@@ -3,8 +3,9 @@ import logging
 
 from django.conf import settings
 from django.contrib.auth import login, logout
+from django.contrib.auth.forms import AuthenticationForm
 from django.core.cache import cache
-from django.http import JsonResponse
+from django.http import Http404, JsonResponse
 from django.shortcuts import redirect
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
@@ -57,7 +58,31 @@ class LoginView(TemplateView):
             "next": _safe_next(self.request, self.request.GET.get("next")) or "",
         }
         context["firebase_configured"] = all(settings.FIREBASE_WEB_CONFIG.values())
+        if settings.PASSWORD_LOGIN:
+            context.setdefault("password_form", AuthenticationForm(self.request))
         return context
+
+
+class PasswordLoginView(LoginView):
+    """Username sign-in for local demo accounts (settings.PASSWORD_LOGIN)."""
+
+    http_method_names = ["post"]
+
+    def post(self, request, *args, **kwargs):
+        if not settings.PASSWORD_LOGIN:
+            raise Http404
+        form = AuthenticationForm(request, data=request.POST)
+        if _rate_limited(request):
+            form.is_valid()
+            form.add_error(None, "Too many attempts. Try again in a minute.")
+        if not form.is_valid():
+            context = self.get_context_data(password_form=form)
+            return self.render_to_response(context, status=400)
+        login(request, form.get_user())
+        target = _safe_next(request, request.POST.get("next"))
+        return redirect(
+            target or home_url_for(request.user, sync_auth_context(request))
+        )
 
 
 class RegisterView(RedirectView):

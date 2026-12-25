@@ -12,11 +12,11 @@ Update the checkboxes and the status table in the same PR that delivers the work
 | 1 | Auth & profiles (Google via Firebase) | Done | Design in [07](playbook/07-authentication-firebase.md); `accounts.User` + `UserProfile` already in place |
 | 2 | Catalogue (dummy data) | Done | `seed_demo`, original IELTS-style content, admin-configurable timings |
 | 3 | Take mock (dummy) | Done | Player, server-side section timers, autosave, speaking upload, listening play rules |
-| 4 | Scoring stubs | Done | Deterministic + stand-in AI scoring, results, answer review, re-score |
+| 4 | Scoring | Done | Rule-based Writing and voice analysis with feedback ([GUIDE](GUIDE.md)) |
 | UX | Premium redesign | Done | Design system, public/student/org app shells, rule-based "Your next step" ([design.md](design.md)) |
 | UX 2 | Real-exam player + content | In progress | CBT-style exam shell (navigator, flags, section intros, split panes, highlighter, text size/contrast, one-play audio, PTE fixed order), catalogue format guides, results/review filters, public exam guide. Dashboard, org and auth pages still to polish |
-| 5 | Analytics | In progress | Skill map, trend sparkline, results history on the student dashboard; Chart.js + filters still to do |
-| 6 | Institute admin | In progress | Org overview, students, student detail, read-only access/invites; invites managed in Django admin |
+| 5 | Analytics | Done | Skill per question type, Insights page with Chart.js history, exam filter, smart practice |
+| 6 | Institute admin | In progress | Invites, seat limits, student insights, answer review with feedback done; tenant switching still to do |
 | 7 | Payments later (+ polish) | Not started | `Plan*` / `Entitlement` stubs ready |
 | — | Content pipeline (08) | Done | `content` app: sources → patterns → jobs → drafts → publish; Piper TTS, matplotlib charts, Gemini/R2 adapters, dedup + practice/mock pools + exposure ([08](playbook/08-content-pipeline.md)). Admin → student flow browser-tested on mock providers (PR #8). Still to verify with real keys: live LLM agents, Gemini images, embeddings, R2; PDF upload |
 
@@ -170,7 +170,7 @@ Update the checkboxes and the status table in the same PR that delivers the work
 - [x] Public: home, about, contact, for institutes, login
 - [x] Student: dashboard with rule-based "Your next step", catalogue, mocks, unlock, player, results, review, results history
 - [x] Org: overview, students, student detail, access & invites
-- [ ] Replace rule-based `next_step()` with the AI question picker
+- [x] Personalised question picker (`analytics/adaptive.py`, deterministic; `next_step()` card kept)
 
 ## UX 2 — Real-exam player and content
 
@@ -187,13 +187,13 @@ Update the checkboxes and the status table in the same PR that delivers the work
 
 - [x] Analytics queries (accuracy by Q-type, section averages, overall trend) — `analytics/insights.py`
 - [x] Dashboard widgets wired to real data (skill map, trend, stats, results history)
-- [ ] Chart.js charts (inline SVG sparkline for now)
+- [x] Chart.js charts (inline SVG sparkline for now)
 - [x] Empty states
 
 **Acceptance**
 
-- [ ] After ≥3 scored attempts, charts render non-zero series
-- [ ] Filter by exam works
+- [x] After ≥3 scored attempts, charts render non-zero series
+- [x] Filter by exam works
 - [x] No cross-user data leakage (two students) — results history test
 
 ## Phase 6 — Institute admin
@@ -201,18 +201,18 @@ Update the checkboxes and the status table in the same PR that delivers the work
 - [x] `Tenant`, `Membership` models
 - [ ] Tenant-resolve middleware (subdomain or session)
 - [x] Institute console screens (overview, students + search, student detail, access & invites)
-- [ ] Invite create/accept
+- [x] Invite create/accept
 - [x] Branding colour → CSS vars (`--brand`, `--brand-fg`); logo still to do
-- [ ] Assign entitlement / pack access
-- [ ] Tutor (optional): view-only attempt list + `FeedbackNote`
+- [x] Assign entitlement / pack access
+- [x] Tutor (optional): view-only attempt list + `FeedbackNote`
 
 **Acceptance**
 
 - [x] Inst admin sees only own students (student detail 404s outside the org)
 - [ ] Invited student joins tenant and sees branding
-- [ ] `seat_limit` enforced when set
+- [x] `seat_limit` enforced when set
 - [ ] Super Admin can switch/list tenants
-- [ ] Tenant A student cannot open Tenant B attempt URLs (404/403)
+- [x] Tenant A student cannot open Tenant B attempt URLs (404/403)
 
 ## Phase 7 — Payments later (+ polish)
 
@@ -223,8 +223,8 @@ Update the checkboxes and the status table in the same PR that delivers the work
 - [ ] Entitlement grants on successful payment
 - [ ] Rate limits, Sentry, backup docs
 - [ ] Accessibility pass on player
-- [ ] PTE Core pack + ScoringConfig profile
-- [ ] IELTS General reading/writing Task 1 variants
+- [x] PTE Core pack + ScoringConfig profile
+- [x] IELTS General reading/writing Task 1 variants
 
 **Acceptance**
 
