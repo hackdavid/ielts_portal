@@ -15,6 +15,8 @@ class RoleRequiredMixin(LoginRequiredMixin):
         if not request.user.is_authenticated:
             return self.handle_no_permission()
         context = getattr(request, "auth_context", None) or sync_auth_context(request)
+        if context["paused"] and context["role"] != Role.SUPER_ADMIN:
+            return redirect("accounts:paused")
         if context["role"] not in self.roles:
             return self.wrong_role(request, context)
         return super().dispatch(request, *args, **kwargs)
@@ -24,7 +26,7 @@ class RoleRequiredMixin(LoginRequiredMixin):
 
 
 class StudentRequiredMixin(RoleRequiredMixin):
-    """Students only; org/super admins go to their own home, new students onboard."""
+    """Students only; clients and admins go to their own home, new students onboard."""
 
     roles = (Role.STUDENT,)
 
@@ -45,4 +47,19 @@ class StudentRequiredMixin(RoleRequiredMixin):
 
 
 class OrgRequiredMixin(RoleRequiredMixin):
-    roles = (Role.ORG,)
+    """The client's own staff, or an admin who opened that client's dashboard."""
+
+    roles = (Role.ORG, Role.SUPER_ADMIN)
+
+    def dispatch(self, request, *args, **kwargs):
+        if request.user.is_authenticated:
+            context = getattr(request, "auth_context", None) or sync_auth_context(
+                request
+            )
+            if context["role"] == Role.SUPER_ADMIN and not context["acting"]:
+                return redirect("manage:overview")
+        return super().dispatch(request, *args, **kwargs)
+
+
+class AdminRequiredMixin(RoleRequiredMixin):
+    roles = (Role.SUPER_ADMIN,)

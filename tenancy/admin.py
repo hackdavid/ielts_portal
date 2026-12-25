@@ -12,7 +12,9 @@ class AccessInviteInline(admin.TabularInline):
     fields = ["email", "role", "is_active", "accepted_by", "accepted_at"]
     readonly_fields = ["accepted_by", "accepted_at"]
     verbose_name = "Access email"
-    verbose_name_plural = "Access emails (org admins and students allowed to sign in)"
+    verbose_name_plural = (
+        "Access emails (client admins and students allowed to sign in)"
+    )
 
 
 class MembershipInline(admin.TabularInline):
@@ -49,7 +51,7 @@ class TenantAdmin(admin.ModelAdmin):
     def seats(self, obj):
         return f"{seats_used(obj)} / {obj.seat_limit or '∞'}"
 
-    @admin.action(description="Unlock every premium mock for selected institutes")
+    @admin.action(description="Unlock every premium mock for selected clients")
     def unlock_all(self, request, queryset):
         for tenant in queryset:
             Entitlement.objects.get_or_create(
@@ -58,7 +60,7 @@ class TenantAdmin(admin.ModelAdmin):
                 key="unlimited",
                 defaults={"source": Entitlement.Source.INSTITUTE},
             )
-        self.message_user(request, f"Unlocked for {queryset.count()} institute(s).")
+        self.message_user(request, f"Unlocked for {queryset.count()} client(s).")
 
 
 @admin.register(AccessInvite)

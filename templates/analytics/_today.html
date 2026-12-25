@@ -1,0 +1,36 @@
+<section class="grid gap-4 lg:grid-cols-2">
+  <div data-animate class="card p-6" data-testid="daily-tasks">
+    <div class="flex items-baseline justify-between gap-3"><h2 class="font-display text-lg font-bold text-ink">Today's tasks</h2><p class="text-sm font-semibold {% if tasks and tasks_done == tasks|length %}text-emerald-700{% else %}text-slate-500{% endif %}">{{ tasks_done }} of {{ tasks|length }} done</p></div>
+    <ul class="mt-4 space-y-3">
+      {% for t in tasks %}
+      <li class="flex items-center gap-4 rounded-2xl border p-4 {% if t.complete %}border-emerald-200 bg-emerald-50/50{% else %}border-slate-200{% endif %}" data-testid="task" data-done="{{ t.complete|yesno:'1,0' }}">
+        <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl {% if t.complete %}bg-emerald-600 text-white{% else %}bg-brand/10 text-brand{% endif %}">{% if t.complete %}{% include "components/icon.html" with name="check" %}{% elif t.kind == "mock" %}{% include "components/icon.html" with name="layers" %}{% else %}{% include "app/_section_icon.html" with code=t.section %}{% endif %}</span>
+        <div class="min-w-0 flex-1"><p class="font-semibold text-ink">{{ t.title }}</p><p class="text-xs text-slate-500">{{ t.why }}{% if t.target > 1 %} · {{ t.done }}/{{ t.target }}{% endif %}</p></div>
+        {% if t.complete %}<span class="text-sm font-semibold text-emerald-700">+30 XP</span>
+        {% elif t.url %}<a class="btn-ghost shrink-0 px-3 py-1.5" href="{{ t.url }}">Start</a>
+        {% else %}<form method="post" action="{% url 'analytics:smart_start' %}">{% csrf_token %}<input type="hidden" name="exam" value="{{ exam.slug }}"><input type="hidden" name="section" value="{{ t.section }}"><input type="hidden" name="minutes" value="20"><button class="btn-ghost shrink-0 px-3 py-1.5" data-testid="task-start">{% if smart.open %}Resume{% else %}Start{% endif %}</button></form>{% endif %}
+      </li>
+      {% empty %}<li class="text-sm text-slate-500">No tasks today.</li>{% endfor %}
+    </ul>
+    <p class="mt-4 text-xs text-slate-500">30 XP for each task and 40 more when all are done. New tasks every day.</p>
+  </div>
+  <div data-animate class="card p-6" data-testid="next-stage">
+    {% if journey.next %}
+    <div class="flex items-baseline justify-between gap-3"><h2 class="font-display text-lg font-bold text-ink">Next stage: {{ journey.next.name }}</h2><p class="text-sm font-semibold text-slate-500">{{ journey.ready }}% ready</p></div>
+    <p class="mt-1 mb-5 text-sm text-slate-600">{{ journey.next.about }}{% if journey.next.score %} About {% if exam.kind == "ielts" %}band {{ journey.next.score }}{% else %}{{ journey.next.score }} of 90{% endif %} in the exam.{% endif %}</p>
+    {% include "analytics/_needs.html" with needs=journey.needs links=True %}
+    {% else %}
+    <h2 class="font-display text-lg font-bold text-ink">You reached the top stage</h2><p class="mt-2 text-sm text-slate-600">Keep your skills warm with reviews and a full mock now and then.</p>
+    {% endif %}
+    <a class="mt-5 inline-flex items-center gap-1.5 text-sm font-semibold text-brand hover:underline" href="{% url 'analytics:path' %}">See the whole path {% include "components/icon.html" with name="arrow" cls="h-4 w-4" %}</a>
+  </div>
+</section>
+{% if assigned %}
+<section data-animate class="card overflow-hidden" data-testid="assigned">
+  <h2 class="px-6 pt-6 font-display text-lg font-bold text-ink">Assigned to you</h2>
+  <ul class="mt-3 divide-y divide-slate-100 border-t border-slate-100">{% for r in assigned %}
+    <li class="flex flex-wrap items-center gap-4 px-6 py-4"><div class="min-w-0 flex-1"><p class="font-medium text-ink">{{ r.pack.title }}</p><p class="text-xs {% if r.state == 'overdue' %}font-semibold text-red-700{% else %}text-slate-500{% endif %}">{% if r.assignment.due_on %}{% if r.state == "overdue" %}Was due{% else %}Due{% endif %} {{ r.assignment.due_on|date:"j M" }}{% else %}No deadline{% endif %}{% if r.assignment.note %} · {{ r.assignment.note }}{% endif %}</p></div>
+    {% if r.state == "done" %}<a class="chip-good" href="{% url 'attempts:done' r.attempt.pk %}">Done</a>{% elif r.state == "started" %}<a class="btn-primary px-3 py-1.5" href="{% url 'attempts:play' r.attempt.pk %}">Resume</a>{% else %}<a class="btn-primary px-3 py-1.5" href="{% url 'catalog:mock_detail' r.pack.pk %}">Open</a>{% endif %}</li>{% endfor %}
+  </ul>
+</section>
+{% endif %}

@@ -103,7 +103,7 @@ class PlanDayProgress(TimeStampedModel):
 class Entitlement(TimeStampedModel):
     class Source(models.TextChoices):
         SIGNUP = "signup", "Signup"
-        INSTITUTE = "institute", "Institute"
+        INSTITUTE = "institute", "Client"
         PURCHASE_STUB = "purchase_stub", "Purchase (stub)"
 
     user = models.ForeignKey(

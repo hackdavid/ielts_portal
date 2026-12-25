@@ -1,0 +1,34 @@
+# Test server: docker compose up --build → http://localhost:8000
+services:
+  web:
+    build: .
+    ports: ["${PORT:-8000}:8000"]
+    environment:
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Set DJANGO_SECRET_KEY in .env}
+      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1}
+      DATABASE_URL: postgres://portal:${POSTGRES_PASSWORD:-portal}@db/portal
+      # Plain http for local testing. Behind HTTPS set INSECURE_HTTP=0.
+      INSECURE_HTTP: ${INSECURE_HTTP:-1}
+      PASSWORD_LOGIN: ${PASSWORD_LOGIN:-1}
+      DEMO_USERS: ${DEMO_USERS:-1}
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-}
+      FIREBASE_WEB_API_KEY: ${FIREBASE_WEB_API_KEY:-}
+      FIREBASE_AUTH_DOMAIN: ${FIREBASE_AUTH_DOMAIN:-}
+      FIREBASE_APP_ID: ${FIREBASE_APP_ID:-}
+    volumes: ["media:/app/media"]
+    depends_on:
+      db: {condition: service_healthy}
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: portal
+      POSTGRES_DB: portal
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-portal}
+    volumes: ["db:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "portal"]
+      interval: 3s
+      retries: 20
+volumes:
+  media:
+  db:

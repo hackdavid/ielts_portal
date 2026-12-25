@@ -265,5 +265,7 @@ def _score(attempt):
     }
     attempt.save(update_fields=["status", "scored_at", "meta", "updated_at"])
     from analytics.adaptive import rebuild_skills
+    from analytics.levels import record_attempt
 
     rebuild_skills(attempt.user, attempt.exam)
+    record_attempt(attempt)

@@ -9,7 +9,7 @@ from django.views.generic import TemplateView, View
 
 from accounts.permissions import RoleRequiredMixin
 
-from .access import mark_locked, visible
+from .access import mark_locked, practice_questions, visible_packs
 from .demo import SECTION_ORDER
 from .models import Exam, MockPack, MockPackItem, Question, Section, Tag
 
@@ -29,9 +29,7 @@ def _chip(request, key, value, label):
 
 def practice_sections(exam, request):
     """Question categories grouped by section (exam order) with visible counts."""
-    questions = visible(
-        Question.objects.filter(exam=exam, pool__in=Question.PRACTICE_POOLS), request
-    )
+    questions = practice_questions(Question.objects.filter(exam=exam), request)
     counts = dict(
         questions.values("question_type")
         .annotate(n=Count("id"))
@@ -69,7 +67,7 @@ def with_plans(packs):
 
 
 def exam_packs(exam, request):
-    packs = visible(exam.mock_packs.annotate(item_count=Count("items")), request)
+    packs = visible_packs(exam.mock_packs.annotate(item_count=Count("items")), request)
     return with_totals(
         mark_locked(request, with_plans(packs).order_by("-is_free", "title"))
     )
@@ -101,7 +99,7 @@ class ExamListView(RoleRequiredMixin, TemplateView):
             )
         )
         for exam in exams:
-            exam.mock_count = visible(exam.mock_packs.all(), self.request).count()
+            exam.mock_count = visible_packs(exam.mock_packs.all(), self.request).count()
         context["exams"] = exams
         return context
 
@@ -131,11 +129,8 @@ class QuestionTypeListView(ExamMixin, TemplateView):
         exam = self.get_exam()
         qtype = get_object_or_404(exam.question_types, code=self.kwargs["code"])
         params = self.request.GET
-        questions = visible(
-            Question.objects.filter(
-                question_type=qtype, pool__in=Question.PRACTICE_POOLS
-            ),
-            self.request,
+        questions = practice_questions(
+            Question.objects.filter(question_type=qtype), self.request
         )
         if params.get("prediction") == "1":
             questions = questions.filter(is_prediction=True)
@@ -170,7 +165,7 @@ class MockListView(ExamMixin, TemplateView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         exam = self.get_exam()
-        packs = visible(
+        packs = visible_packs(
             exam.mock_packs.annotate(item_count=Count("items")), self.request
         )
         if self.request.GET.get("free") == "1":
@@ -189,7 +184,7 @@ class MockListView(ExamMixin, TemplateView):
 
 def _get_pack(request, pk):
     pack = get_object_or_404(
-        visible(MockPack.objects.select_related("exam"), request), pk=pk
+        visible_packs(MockPack.objects.select_related("exam"), request), pk=pk
     )
     return mark_locked(request, [pack])[0]
 
@@ -239,7 +234,7 @@ class PracticeStartView(ExamMixin, View):
         try:
             questions = questions_for(
                 qtype,
-                visible(Question.objects.all(), request),
+                practice_questions(Question.objects.all(), request),
                 question_id,
                 user=request.user,
             )

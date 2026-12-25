@@ -29,10 +29,11 @@ def main() -> int:
     print(
         "\nStart with: uv run python manage.py runserver\n"
         "Then open http://127.0.0.1:8000/accounts/login/\n"
-        "  student / student12345   IELTS student\n"
-        "  learner / learner12345   PTE student in the demo institute\n"
-        "  teacher / teacher12345   institute teacher\n"
-        "  admin   / admin12345     site admin (/admin/)"
+        "  admin   / admin12345     Admin: all clients, /manage/ and /admin/\n"
+        "  teacher / teacher12345   Client: Kathmandu Demo Institute, /client/\n"
+        "  anjali  / anjali12345    Student of that client, with history (IELTS)\n"
+        "  learner / learner12345   Student of that client (PTE)\n"
+        "  student / student12345   Student from the website (default client, IELTS)"
     )
     return 0
 

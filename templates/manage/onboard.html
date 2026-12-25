@@ -1,0 +1,16 @@
+{% extends "app/base.html" %}
+{% block title %}Add a client | Admin{% endblock %}
+{% block crumbs %}<a class="hover:text-brand" href="{% url 'manage:overview' %}">Clients</a> / Add{% endblock %}
+{% block content %}
+{% include "app/_page_head.html" with title="Add a client" lead="Set up a consultancy, school or teacher. They get their own dashboard, students, mocks and results." %}
+<form method="post" enctype="multipart/form-data" class="max-w-3xl space-y-6" data-testid="onboard-form">{% csrf_token %}
+  {% if form.errors %}<p role="alert" class="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">Some fields need another look.</p>{% endif %}
+  <section class="card space-y-4 p-6"><h2 class="font-display text-lg font-bold text-ink">1. The client</h2><div class="grid gap-4 sm:grid-cols-2">{% include "clients/_fields.html" with names="name kind contact_name contact_email contact_phone seat_limit" %}</div></section>
+  <section class="card space-y-4 p-6"><h2 class="font-display text-lg font-bold text-ink">2. People</h2>
+    <div><label class="text-sm font-semibold text-ink" for="id_admins">Client admin emails</label><p class="text-xs text-slate-500">They run the client dashboard.</p><div class="mt-1">{{ form.admins }}</div>{% for e in form.admins.errors %}<p role="alert" class="mt-1 text-sm text-red-700">{{ e }}</p>{% endfor %}</div>
+    {% if can_make_login %}<label class="flex items-start gap-2 text-sm">{{ form.make_login }}<span>Also create a username and password for the first client admin<span class="block text-xs text-slate-500">For testing without Google sign-in. The password is shown once.</span></span></label>{% endif %}
+    <div><label class="text-sm font-semibold text-ink" for="id_students">Student emails <span class="font-normal text-slate-500">(optional)</span></label><p class="text-xs text-slate-500">The client can add students later too.</p><div class="mt-1">{{ form.students }}</div>{% for e in form.students.errors %}<p role="alert" class="mt-1 text-sm text-red-700">{{ e }}</p>{% endfor %}</div></section>
+  <section class="card space-y-4 p-6"><h2 class="font-display text-lg font-bold text-ink">3. Mocks and branding</h2>{% include "manage/_access.html" %}<div class="grid gap-4 sm:grid-cols-2">{% include "clients/_fields.html" with names="primary_color logo" %}</div></section>
+  <button class="btn-primary btn-lg">Create client</button>
+</form>
+{% endblock %}

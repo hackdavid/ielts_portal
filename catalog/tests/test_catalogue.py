@@ -7,8 +7,10 @@ from django.urls import reverse
 from django.utils import timezone
 
 from catalog.models import Exam, MockPack, MockPackSection, Question, QuestionType
+from clients.models import MockAssignment
 from plans.models import Entitlement
-from tenancy.models import Membership, Tenant
+from tenancy.models import Tenant
+from tenancy.services import join
 
 User = get_user_model()
 SENTINEL = "ANSWER-SENTINEL-9f3c"
@@ -163,7 +165,9 @@ class CatalogueViewTests(TestCase):
         )
         url = reverse("catalog:mock_detail", args=[private.pk])
         self.assertEqual(self.client.get(url).status_code, 404)
-        Membership.objects.create(tenant=org, user=self.user, role="student")
+        join(self.user, org, "student")
+        self.assertEqual(self.client.get(url).status_code, 404)  # not assigned yet
+        MockAssignment.objects.create(tenant=org, pack=private, student=self.user)
         self.assertEqual(self.client.get(url).status_code, 200)
         Entitlement.objects.create(tenant=org, key="unlimited", source="institute")
         self.assertEqual(

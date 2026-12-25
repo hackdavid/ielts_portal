@@ -1,0 +1,29 @@
+{% extends "app/base.html" %}
+{% load guide %}
+{% block title %}{{ q.title }} | {{ tenant.name }}{% endblock %}
+{% block crumbs %}<a class="hover:text-brand" href="{% url 'clients:mocks' %}">Mock tests</a> / Question preview{% endblock %}
+{% block content %}
+{% with v=preview.view %}
+<div class="mb-6"><p class="eyebrow">{{ q.exam.name }} · {{ q.question_type.name }} · difficulty {{ q.difficulty }}</p><h1 class="mt-2 font-display text-2xl font-extrabold text-ink">{{ q.title }}</h1></div>
+<div class="grid items-start gap-6 lg:grid-cols-[1.5fr_1fr]">
+  <section class="card space-y-4 p-6 text-sm leading-relaxed text-slate-700">
+    {% if v.instructions %}<p class="font-semibold text-ink">{{ v.instructions }}</p>{% endif %}
+    {% if v.context %}<p>{{ v.context }}</p>{% endif %}
+    {% if v.audio %}<audio class="w-full" controls preload="none" src="{{ v.audio }}"></audio>{% endif %}
+    {% if v.image %}<img src="{{ v.image }}" alt="Image from the question" class="max-h-96 rounded-xl border border-slate-200 object-contain">{% endif %}
+    {% if v.passage %}<div>{{ v.passage|paragraphs }}</div>{% endif %}
+    {% if v.prompt %}<p class="font-medium whitespace-pre-line text-ink">{{ v.prompt }}</p>{% endif %}
+    {% if v.parts %}<p class="leading-8 whitespace-pre-line">{% for p in v.parts %}{% if p.blank %}<span class="rounded-lg border border-slate-300 bg-slate-50 px-3 py-0.5 font-semibold">{{ p.blank.label }}{% for o in p.blank.options %}{% if forloop.first %}: {% endif %}{{ o.label }}{% if not forloop.last %} / {% endif %}{% endfor %}</span>{% else %}{{ p.text }}{% endif %}{% endfor %}</p>{% endif %}
+    {% if v.questions %}<ol class="space-y-4">{% for x in v.questions %}<li><p class="font-medium text-ink">{% if x.label %}{{ x.label }}. {% endif %}{{ x.text }}</p>{% if x.options %}<ul class="mt-1 space-y-1 pl-5">{% for o in x.options %}<li>{{ o.label }}</li>{% endfor %}</ul>{% endif %}</li>{% endfor %}</ol>{% endif %}
+    {% if v.paragraphs %}<ol class="space-y-2">{% for p in v.paragraphs %}<li class="rounded-xl bg-slate-50 p-3"><strong>{{ p.id }}</strong> {{ p.text }}</li>{% endfor %}</ol>{% endif %}
+    {% if v.words %}<p>{% for x in v.words %}{{ x.w }} {% endfor %}</p>{% endif %}
+    {% if v.questions_list %}<ul class="list-disc space-y-1 pl-5">{% for x in v.questions_list %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+    {% if v.cue_card %}<div class="rounded-xl bg-slate-50 p-4">{% if v.cue_card.topic %}<p class="font-semibold text-ink">{{ v.cue_card.topic }}</p><ul class="mt-2 list-disc pl-5">{% for b in v.cue_card.bullets %}<li>{{ b }}</li>{% endfor %}</ul>{% else %}{{ v.cue_card }}{% endif %}</div>{% endif %}
+    {% if v.data_table %}{% include "attempts/_data_table.html" with item=v %}{% endif %}
+  </section>
+  <aside class="card p-6 text-sm" data-testid="answers"><h2 class="font-display text-lg font-bold text-ink">Answers</h2><p class="mt-1 text-xs text-slate-500">Only you see these.</p>
+    {% if preview.answers %}<dl class="mt-4 divide-y divide-slate-100">{% for a in preview.answers %}<div class="flex gap-4 py-2"><dt class="w-16 shrink-0 text-slate-500">{{ a.label }}</dt><dd class="font-medium text-ink">{{ a.expected }}</dd></div>{% endfor %}</dl>{% elif preview.points %}<p class="mt-4 font-semibold text-ink">Points a good answer covers</p><ul class="mt-2 list-disc space-y-1 pl-5">{% for p in preview.points %}<li>{{ p }}</li>{% endfor %}</ul>{% else %}<p class="mt-4 text-slate-600">An open answer, marked on the exam's criteria.</p>{% endif %}
+    {% if preview.transcript %}<details class="mt-4"><summary class="cursor-pointer font-semibold text-brand">Listening script</summary><p class="mt-2 whitespace-pre-line text-slate-700">{{ preview.transcript }}</p></details>{% endif %}</aside>
+</div>
+{% endwith %}
+{% endblock %}

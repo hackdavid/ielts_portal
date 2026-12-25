@@ -1,0 +1,6 @@
+<ul class="space-y-4">
+  {% for r in needs %}
+  <li data-testid="requirement"><div class="flex items-start justify-between gap-3 text-sm"><span class="flex gap-2.5"><span class="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full text-xs font-bold {% if r.met %}bg-emerald-50 text-emerald-700{% else %}bg-slate-100 text-slate-500{% endif %}">{% if r.met %}✓{% else %}{{ forloop.counter }}{% endif %}</span><span><span class="font-medium text-ink">{{ r.text }}</span>{% if not r.met %}<span class="block text-xs text-slate-500">{{ r.hint }}{% if links %} <a class="font-semibold text-brand hover:underline" href="{{ r.url }}">Go</a>{% endif %}</span>{% endif %}</span></span><span class="shrink-0 font-semibold text-ink">{{ r.have }}/{{ r.want }}</span></div>
+  <div class="mt-2 ml-7 h-1.5 overflow-hidden rounded-full bg-slate-100"><div class="h-full rounded-full {% if r.met %}bg-emerald-500{% else %}bg-brand{% endif %}" style="width: {{ r.pct }}%"></div></div></li>
+  {% endfor %}
+</ul>

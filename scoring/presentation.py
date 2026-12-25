@@ -4,6 +4,7 @@ from django.urls import reverse
 
 from catalog.models import Section
 
+from .engines import deterministic
 from .services import SECTION_ORDER
 
 LABELS = dict(Section.choices)
@@ -58,6 +59,40 @@ def trait_rows(breakdown):
         }
         for code, traits in (breakdown.traits or {}).items()
     ]
+
+
+def question_preview(question):
+    """A bank question as the player shows it, plus its key, for client staff."""
+    from types import SimpleNamespace
+
+    from attempts.rendering import build_all
+    from attempts.services import media_refs
+
+    stem = {
+        **question.stem,
+        "_engine": question.question_type.engine,
+        "_qtype": question.question_type.name,
+        **media_refs(question),
+    }
+    item = SimpleNamespace(
+        stem_snapshot=stem, response={}, response_flags={}, order=1,
+        time_limit_sec=None, audio_id=None,
+    )  # fmt: skip
+    key, meta = question.answer_key or {}, question.scorer_meta or {}
+    result = deterministic(question.question_type.engine, stem, key, {}, {})
+    answers = [
+        {"label": d["label"], "expected": d["expected"]}
+        for d in result.get("details") or []
+        if d.get("expected") not in ("", "—", None)
+    ]
+    if key.get("spoken"):
+        answers = [{"label": "Answer", "expected": " / ".join(key["spoken"])}]
+    return {
+        "view": build_all([item])[0],
+        "answers": answers,
+        "transcript": meta.get("transcript"),
+        "points": [p.split("|")[0] for p in meta.get("key_points") or []],
+    }
 
 
 def practice_summary(attempt):

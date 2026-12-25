@@ -104,7 +104,11 @@ class ContentTests(TestCase):
         self.assertLessEqual(speaking, minutes["speaking"] * 60 * 1.05)
 
     def test_demo_logins_work(self):
-        for name, target in (("student", "/dashboard/"), ("teacher", "/org/")):
+        for name, target in (
+            ("student", "/dashboard/"),
+            ("teacher", "/client/"),
+            ("admin", "/manage/"),
+        ):
             response = self.client.post(
                 reverse("accounts:password_login"),
                 {"username": name, "password": f"{name}12345"},

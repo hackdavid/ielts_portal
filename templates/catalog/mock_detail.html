@@ -9,13 +9,14 @@
       <div class="flex flex-wrap items-center gap-3"><p class="eyebrow">{{ pack.get_mode_default_display }}</p>{% if pack.is_free %}<span class="chip-good">Free</span>{% elif pack.locked %}<span class="chip-muted">{% include "components/icon.html" with name="lock" cls="h-3.5 w-3.5" %}Locked</span>{% endif %}</div>
       <h1 class="mt-2 font-display text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">{{ pack.title }}</h1>
       <p class="mt-2 text-slate-600">{{ item_count }} question sets · about {% widthratio total_sec 60 1 %} minutes</p>
+      {% if pack.assignment %}<p class="mt-3 rounded-xl bg-brand/5 px-4 py-3 text-sm text-ink" data-testid="assignment-note"><strong>Assigned to you{% if pack.assignment.due_on %}, due {{ pack.assignment.due_on|date:"j M" }}{% endif %}.</strong> {{ pack.assignment.note }}</p>{% endif %}
     </div>
     <div data-animate class="card overflow-hidden">
       <ol class="divide-y divide-slate-100">
         {% for s in sections %}
         <li class="flex flex-wrap items-center gap-4 px-5 py-4">
           <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand/10 text-brand">{% include "app/_section_icon.html" with code=s.section %}</span>
-          {% section_guide s.section pack.exam.kind as sg %}<div class="min-w-0 flex-1"><p class="font-semibold text-ink">{{ s.label }}</p>{% if sg %}<p class="mt-0.5 text-sm text-slate-600">{{ sg.format }}</p>{% endif %}<p class="text-xs text-slate-500">{{ s.sets }} question set{{ s.sets|pluralize }} · {% widthratio s.duration_sec 60 1 %} min{% if s.extra_sec %} + {% widthratio s.extra_sec 60 1 %} min review{% endif %}{% if s.is_override %} <span class="text-amber-700">(custom)</span>{% endif %}</p></div>
+          {% section_guide s.section pack.exam.kind as sg %}<div class="min-w-0 flex-1"><p class="font-semibold text-ink">{{ s.label }}</p>{% if sg %}<p class="mt-0.5 text-sm text-slate-600">{{ sg.format }}</p>{% endif %}<p class="text-xs text-slate-500">{{ s.sets }} question set{{ s.sets|pluralize }} · {% widthratio s.duration_sec 60 1 %} min{% if s.extra_sec %} + {% widthratio s.extra_sec 60 1 %} min review{% endif %}{% if s.is_override and not pack.tenant_id %} <span class="text-amber-700">(custom)</span>{% endif %}</p></div>
           {% if not pack.locked and s.sets %}<form method="post" action="{% url 'catalog:mock_start' pack.pk %}">{% csrf_token %}<input type="hidden" name="section" value="{{ s.section }}"><button class="btn-ghost px-3 py-1.5 text-xs" data-testid="practise-section">Practise this section</button></form>{% endif %}
         </li>
         {% endfor %}

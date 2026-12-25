@@ -1,8 +1,12 @@
-/* Score history: one line per skill, same colour for a skill on every page. */
+/* Line charts: one line per skill, same colour for a skill on every page. */
 document.addEventListener("DOMContentLoaded", () => {
-  const source = document.getElementById("history-data");
-  const canvas = document.getElementById("history-chart");
-  if (!source || !canvas || !window.Chart) return;
+  if (!window.Chart) return;
+  document.querySelectorAll("canvas[data-chart]").forEach(draw);
+});
+
+function draw(canvas) {
+  const source = document.getElementById(canvas.dataset.chart);
+  if (!source) return;
   const data = JSON.parse(source.textContent);
   const colours = { listening: "#5b4cf0", reading: "#0891b2", writing: "#d97706", speaking: "#be185d" };
   const shapes = { listening: "circle", reading: "rect", writing: "triangle", speaking: "rectRot" };
@@ -32,4 +36,4 @@ document.addEventListener("DOMContentLoaded", () => {
       },
     },
   });
-});
+}

@@ -4,18 +4,25 @@
     <p class="text-sm text-slate-500">Estimated {{ exam.name }} level</p>
     <p class="mt-2 font-display text-5xl font-extrabold text-ink">{{ overview.estimate|default:"—" }}</p>
     {% if overview.estimate %}<p class="mt-2 text-sm {% if overview.on_track %}text-emerald-700{% else %}text-slate-600{% endif %}">{% if overview.goal_score %}{% if overview.on_track %}On track for {{ overview.goal_score|floatformat:"-1" }}{% else %}Goal {{ overview.goal_score|floatformat:"-1" }}: keep working on the types below{% endif %}{% else %}Set a target to see the gap{% endif %}</p>
-    {% else %}<p class="mt-2 text-sm text-slate-600">Answer at least one question in {{ overview.missing_sections|join:", " }} to get an estimate.</p>{% endif %}
+    {% else %}<p class="mt-2 text-sm text-slate-600">The estimate needs at least one answer in {{ overview.missing_sections|join:", " }}.</p>{% endif %}
     <p class="mt-3 text-xs text-slate-500">From {{ overview.answers }} marked answer{{ overview.answers|pluralize }}. A practice estimate, not an exam result.</p>
   </div>
   <div class="card p-6 lg:col-span-2">
-    <h2 class="font-display text-lg font-bold text-ink">Scores over time</h2>
-    {% if history.count > 1 %}<div class="relative mt-4 h-64"><canvas id="history-chart" role="img" aria-label="Score for each skill over the last {{ history.count }} tests"></canvas></div>
-    <details class="mt-3 text-sm"><summary class="cursor-pointer font-semibold text-brand">Show as a table</summary><div class="mt-2 overflow-x-auto"><table class="table-clean"><thead><tr><th>Skill</th>{% for l in history.labels %}<th>{{ l }}</th>{% endfor %}</tr></thead><tbody>{% for line in history.lines %}<tr><td class="font-medium text-ink">{{ line.label }}</td>{% for v in line.values %}<td>{{ v|default_if_none:"–" }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div></details>
-    {{ history|json_script:"history-data" }}
-    <script defer src="{% static 'vendor/chart.umd.js' %}"></script><script defer src="{% static 'js/insights.js' %}"></script>
-    {% else %}<div class="mt-4 grid h-48 place-items-center rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-500">Take two mocks, or two sections, to see a line for each skill.</div>{% endif %}
+    <h2 class="font-display text-lg font-bold text-ink">Learning graph</h2><p class="text-sm text-slate-500">Skill out of 100 at the end of each study day. Goal: {{ overview.goal }}.</p>
+    {% if graph.count > 1 %}<div class="relative mt-4 h-64"><canvas data-chart="graph-data" role="img" aria-label="Skill in each section by study day"></canvas></div>
+    <details class="mt-3 text-sm"><summary class="cursor-pointer font-semibold text-brand">Show as a table</summary><div class="mt-2 overflow-x-auto"><table class="table-clean"><thead><tr><th>Skill</th>{% for l in graph.labels %}<th>{{ l }}</th>{% endfor %}</tr></thead><tbody>{% for line in graph.lines %}<tr><td class="font-medium text-ink">{{ line.label }}</td>{% for v in line.values %}<td>{{ v|default_if_none:"–" }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div></details>
+    {{ graph|json_script:"graph-data" }}
+    {% else %}<div class="mt-4 grid h-48 place-items-center rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-500">The graph starts after practice on two different days.</div>{% endif %}
   </div>
 </section>
+<section class="card mt-6 p-6">
+  <h2 class="font-display text-lg font-bold text-ink">Test scores over time</h2>
+    {% if history.count > 1 %}<div class="relative mt-4 h-64"><canvas data-chart="history-data" role="img" aria-label="Score for each skill over the last tests"></canvas></div>
+    <details class="mt-3 text-sm"><summary class="cursor-pointer font-semibold text-brand">Show as a table</summary><div class="mt-2 overflow-x-auto"><table class="table-clean"><thead><tr><th>Skill</th>{% for l in history.labels %}<th>{{ l }}</th>{% endfor %}</tr></thead><tbody>{% for line in history.lines %}<tr><td class="font-medium text-ink">{{ line.label }}</td>{% for v in line.values %}<td>{{ v|default_if_none:"–" }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div></details>
+    {{ history|json_script:"history-data" }}
+    {% else %}<div class="mt-4 grid h-48 place-items-center rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-500">Lines appear after two mocks or two sections.</div>{% endif %}
+</section>
+<script defer src="{% static 'vendor/chart.umd.js' %}"></script><script defer src="{% static 'js/insights.js' %}"></script>
 <section class="mt-6 grid gap-4 md:grid-cols-2" data-testid="type-skills">
   {% for s in overview.sections %}
   <div class="card p-6">

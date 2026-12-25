@@ -16,7 +16,7 @@ Update the checkboxes and the status table in the same PR that delivers the work
 | UX | Premium redesign | Done | Design system, public/student/org app shells, rule-based "Your next step" ([design.md](design.md)) |
 | UX 2 | Real-exam player + content | In progress | CBT-style exam shell (navigator, flags, section intros, split panes, highlighter, text size/contrast, one-play audio, PTE fixed order), catalogue format guides, results/review filters, public exam guide. Dashboard, org and auth pages still to polish |
 | 5 | Analytics | Done | Skill per question type, Insights page with Chart.js history, exam filter, smart practice |
-| 6 | Institute admin | In progress | Invites, seat limits, student insights, answer review with feedback done; tenant switching still to do |
+| 6 | Admin, clients, students | Done | Default client, onboarding, client dashboard with mock builder, assignments and practice rules; student levels, stages and daily tasks ([GUIDE.md](GUIDE.md#roles)) |
 | 7 | Payments later (+ polish) | Not started | `Plan*` / `Entitlement` stubs ready |
 | — | Content pipeline (08) | Done | `content` app: sources → patterns → jobs → drafts → publish; Piper TTS, matplotlib charts, Gemini/R2 adapters, dedup + practice/mock pools + exposure ([08](playbook/08-content-pipeline.md)). Admin → student flow browser-tested on mock providers (PR #8). Still to verify with real keys: live LLM agents, Gemini images, embeddings, R2; PDF upload |
 
@@ -47,7 +47,7 @@ Update the checkboxes and the status table in the same PR that delivers the work
 
 ## Phase 0 — Skeleton
 
-- [x] Django project + apps: `core`, `accounts`, `tenancy`, `catalog`, `attempts`, `scoring`, `analytics`, `plans`, `institute` (+ `pages`)
+- [x] Django project + apps: `core`, `accounts`, `tenancy`, `catalog`, `attempts`, `scoring`, `analytics`, `plans`, `clients` (+ `pages`)
 - [x] `base.html` + Tailwind
 - [x] Motion One + Alpine.js included in base
 - [ ] Docker Compose (optional): web + postgres + redis
@@ -83,7 +83,7 @@ Update the checkboxes and the status table in the same PR that delivers the work
 - [x] `User.firebase_uid`, `UserProfile.avatar_url` + migration
 - [x] Login page (Continue with Google) + `static/js/firebase-login.js`; register → login redirect
 - [x] `POST /api/auth/firebase/` exchange, `/api/auth/logout/`, `/api/auth/me/`
-- [x] Role router (`/admin/`, `/org/`, `/onboarding/`, `/dashboard/`)
+- [x] Role router (`/manage/`, `/client/`, `/onboarding/`, `/dashboard/`)
 - [x] Onboarding (primary exam, target)
 - [x] Three roles only (student, org, super admin = Django admin); mixins `StudentRequired`, `OrgRequired`
 - [x] Org access emails (`AccessInvite`) in Django admin → membership on sign-in; independent students default
@@ -97,8 +97,8 @@ Update the checkboxes and the status table in the same PR that delivers the work
 - [x] Returning user → dashboard; invited/existing email linked, not duplicated
 - [x] Invalid / non-Google / stale token → 401, no session
 - [x] Logout clears session
-- [x] Superuser → `/admin/`; org email → `/org/`
-- [x] Unauthorized access to `/org/` → 403
+- [x] Superuser → `/manage/`; client email → `/client/`
+- [x] Unauthorized access to `/client/` → 403
 
 ## Phase 2 — Catalogue (dummy data)
 
@@ -181,7 +181,7 @@ Update the checkboxes and the status table in the same PR that delivers the work
 - [x] Text size and contrast (standard, cream, high contrast) saved per browser
 - [x] Format and question-type guidance (`catalog/guide.py`) on exam, question-type and mock pages, results tips, public `/exam-guide/`
 - [x] Answer review filters (needs work / full marks) and clearer right/wrong rows
-- [ ] Dashboard, institute console and auth/onboarding polish
+- [ ] Dashboard, client dashboard and auth/onboarding polish
 
 ## Phase 5 — Analytics
 
@@ -196,22 +196,22 @@ Update the checkboxes and the status table in the same PR that delivers the work
 - [x] Filter by exam works
 - [x] No cross-user data leakage (two students) — results history test
 
-## Phase 6 — Institute admin
+## Phase 6 — Clients
 
 - [x] `Tenant`, `Membership` models
-- [ ] Tenant-resolve middleware (subdomain or session)
-- [x] Institute console screens (overview, students + search, student detail, access & invites)
+- [x] Client resolved from the membership or the admin session (subdomains not planned)
+- [x] Client dashboard screens (overview, students + search, student detail, access & invites)
 - [x] Invite create/accept
-- [x] Branding colour → CSS vars (`--brand`, `--brand-fg`); logo still to do
+- [x] Branding colour → CSS vars (`--brand`, `--brand-fg`) and logo
 - [x] Assign entitlement / pack access
 - [x] Tutor (optional): view-only attempt list + `FeedbackNote`
 
 **Acceptance**
 
 - [x] Inst admin sees only own students (student detail 404s outside the org)
-- [ ] Invited student joins tenant and sees branding
+- [x] Invited student joins the client and sees its branding
 - [x] `seat_limit` enforced when set
-- [ ] Super Admin can switch/list tenants
+- [x] Admin can list, add, pause and open clients
 - [x] Tenant A student cannot open Tenant B attempt URLs (404/403)
 
 ## Phase 7 — Payments later (+ polish)

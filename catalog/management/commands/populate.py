@@ -5,11 +5,15 @@ from django.core.management.base import BaseCommand
 from django.utils import timezone
 
 from accounts.services import get_profile
+from analytics import levels
+from attempts.models import Attempt
 from catalog.demo import seed
 from catalog.models import Exam, PortalSettings
+from clients import demo_class
 from plans.models import Entitlement
 from scoring.services import ensure_default_configs
-from tenancy.models import AccessInvite, Membership, Tenant
+from tenancy.models import AccessInvite, Tenant
+from tenancy.services import default_client, join
 
 ACCOUNTS = [  # username, password, name, email
     ("admin", "admin12345", "Site Admin", "admin@example.com"),
@@ -32,6 +36,7 @@ class Command(BaseCommand):
     def handle(self, *args, demo_users=False, **options):
         counts = seed()
         counts["scoring_configs"] = ensure_default_configs()
+        default_client()
         if not PortalSettings.objects.exists():
             PortalSettings().save()
         for name, value in counts.items():
@@ -45,7 +50,15 @@ class Command(BaseCommand):
             )
         if demo_users:
             self._accounts()
+        self._levels()
         self.stdout.write(self.style.SUCCESS("Ready."))
+
+    def _levels(self):
+        """Give results from before the level system their XP, stage and graph."""
+        pairs = Attempt.objects.filter(status=Attempt.Status.SCORED)
+        User = get_user_model()
+        for user_id, exam_id in set(pairs.values_list("user", "exam")):
+            levels.rebuild(User.objects.get(pk=user_id), Exam.objects.get(pk=exam_id))
 
     def _accounts(self):
         User = get_user_model()
@@ -77,19 +90,25 @@ class Command(BaseCommand):
             profile.save()
         tenant, _ = Tenant.objects.get_or_create(
             slug="kathmandu-demo",
-            defaults={"name": "Kathmandu Demo Institute", "seat_limit": 25},
+            defaults={
+                "name": "Kathmandu Demo Institute",
+                "kind": Tenant.Kind.INSTITUTE,
+                "seat_limit": 25,
+            },
         )
         for username, role in (("teacher", "org"), ("learner", "student")):
             user, now = users[username], timezone.now()
-            Membership.objects.get_or_create(
-                tenant=tenant, user=user, defaults={"role": role, "joined_at": now}
-            )
+            join(user, tenant, role)
             if user.email:
                 AccessInvite.objects.get_or_create(
                     tenant=tenant,
                     email=user.email,
                     defaults={"role": role, "accepted_by": user, "accepted_at": now},
                 )
+        if not users["student"].memberships.filter(is_active=True).exists():
+            join(users["student"], default_client(), "student")
+        if n := demo_class.build(tenant, users["teacher"]):
+            self.stdout.write(f"  demo class        {n} students")
         Entitlement.objects.get_or_create(
             tenant=tenant,
             user=None,

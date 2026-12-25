@@ -159,7 +159,9 @@ def seed_pack(exam, slug, title, is_free, entries, *, linear=False, timings=None
         )
     )
     if wanted != current:
-        MockPackItem.objects.filter(question_id__in=[w[1] for w in wanted]).delete()
+        MockPackItem.objects.filter(
+            question_id__in=[w[1] for w in wanted], pack__tenant=None
+        ).delete()
         pack.items.all().delete()
         MockPackItem.objects.bulk_create(
             MockPackItem(pack=pack, order=o, question_id=q, section_code=s, part=p)

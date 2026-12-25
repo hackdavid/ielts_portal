@@ -24,7 +24,7 @@ class InstituteTests(TestCase):
 
     def setUp(self):
         self.client.force_login(self.boss)
-        self.access = reverse("institute:access")
+        self.access = reverse("clients:access")
 
     def attempt(self, tenant):
         return Attempt.objects.create(
@@ -61,20 +61,20 @@ class InstituteTests(TestCase):
         user = make_user("gone@a.test")
         apply_invitations(user)
         row = AccessInvite.objects.get(email="gone@a.test")
-        self.client.post(reverse("institute:revoke", args=[row.pk]))
+        self.client.post(reverse("clients:revoke", args=[row.pk]))
         self.assertFalse(user.memberships.get().is_active)
         self.client.force_login(self.rival)
         other = AccessInvite.objects.create(tenant=self.a, email="z@a.test")
-        denied = self.client.post(reverse("institute:revoke", args=[other.pk]))
+        denied = self.client.post(reverse("clients:revoke", args=[other.pk]))
         self.assertEqual(denied.status_code, 404)
 
     def test_teacher_reviews_own_institute_only(self):
         mine, private = self.attempt(self.a), self.attempt(None)
-        url = reverse("institute:attempt", args=[mine.pk])
+        url = reverse("clients:attempt", args=[mine.pk])
         self.client.post(url, {"body": "Good use of examples."})
         self.assertEqual(FeedbackNote.objects.get().author, self.boss)
         self.assertContains(self.client.get(url), "Good use of examples.")
-        hidden = reverse("institute:attempt", args=[private.pk])
+        hidden = reverse("clients:attempt", args=[private.pk])
         self.assertEqual(self.client.get(hidden).status_code, 404)
         self.client.force_login(self.rival)
         self.assertEqual(self.client.get(url).status_code, 404)
@@ -85,7 +85,7 @@ class InstituteTests(TestCase):
 
     def test_student_page_shows_only_work_done_here(self):
         mine, private = self.attempt(self.a), self.attempt(None)
-        page = self.client.get(reverse("institute:student_detail", args=[self.kid.pk]))
+        page = self.client.get(reverse("clients:student_detail", args=[self.kid.pk]))
         self.assertContains(page, str(mine.pk))
         self.assertNotContains(page, str(private.pk))
         self.assertEqual(page.context["member"].attempt_count, 1)

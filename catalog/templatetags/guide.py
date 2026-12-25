@@ -42,3 +42,9 @@ def cut_underscore(value):
     """oral_fluency → Oral fluency (IELTS criterion names are left alone)."""
     text = str(value)
     return text.replace("_", " ").capitalize() if text.islower() else text
+
+
+@register.filter
+def get_item(mapping, key):
+    """Dictionary lookup with a variable key."""
+    return (mapping or {}).get(key)

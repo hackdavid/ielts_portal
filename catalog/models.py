@@ -449,7 +449,7 @@ class MockPackItem(models.Model):
                 fields=["pack", "order"], name="uniq_mockpackitem_pack_order"
             ),
             models.UniqueConstraint(
-                fields=["question"], name="uniq_mockpackitem_question"
+                fields=["pack", "question"], name="uniq_mockpackitem_pack_question"
             ),
         ]
 
@@ -457,13 +457,16 @@ class MockPackItem(models.Model):
         return f"{self.pack} #{self.order}"
 
     def clean(self):
-        if not self.question_id:
+        # Clients build their mocks from the whole bank; platform mocks never repeat.
+        if not self.question_id or (self.pack_id and self.pack.tenant_id):
             return
         if self.question.pool == Question.Pool.PRACTICE:
             raise ValidationError(
                 {"question": "Practice-only questions cannot be used in a mock."}
             )
-        clash = MockPackItem.objects.filter(question_id=self.question_id)
+        clash = MockPackItem.objects.filter(
+            question_id=self.question_id, pack__tenant=None
+        )
         if self.pk:
             clash = clash.exclude(pk=self.pk)
         if pack := clash.select_related("pack").first():

@@ -1,0 +1,39 @@
+{% extends "app/base.html" %}
+{% load guide %}
+{% block title %}{{ member.user.profile.display_name|default:member.user.email }} | {{ tenant.name }}{% endblock %}
+{% block crumbs %}<a class="hover:text-brand" href="{% url 'clients:students' %}">Students</a> / {{ member.user.profile.display_name|default:member.user.email }}{% endblock %}
+{% block content %}
+<section class="card mb-6 flex flex-wrap items-center gap-5 p-6">
+  {% include "clients/_avatar.html" with u=member.user %}
+  <div class="min-w-0 flex-1">
+    <h1 class="font-display text-2xl font-extrabold text-ink">{{ member.user.profile.display_name|default:member.user.email }}</h1>
+    <p class="truncate text-sm text-slate-500">{{ member.user.email }}</p>
+    <div class="mt-2 flex flex-wrap gap-2">{% if member.user.profile.primary_exam %}<span class="chip-brand">{{ member.user.profile.primary_exam }}</span>{% endif %}{% if member.user.profile.target_score %}<span class="chip-muted">Target {{ member.user.profile.target_score|floatformat:"-1" }}</span>{% endif %}<span class="chip-muted">Joined {{ member.joined_at|date:"j M Y"|default:"—" }}</span></div>
+  </div>
+  <dl class="grid grid-cols-3 gap-6 text-center"><div><dd class="font-display text-2xl font-extrabold text-ink" data-testid="student-level">{{ journey.level }}</dd><dt class="text-xs text-slate-500">Level</dt></div><div><dd class="font-display text-2xl font-extrabold text-ink">{{ journey.stage }}</dd><dt class="text-xs text-slate-500">Stage {{ journey.stage_index|add:1 }} of {{ journey.stage_count }}</dt></div><div><dd class="font-display text-2xl font-extrabold text-ink">{{ member.scored_count }}</dd><dt class="text-xs text-slate-500">Results</dt></div></dl>
+</section>
+<section class="mb-6 grid gap-6 lg:grid-cols-2">
+  <div class="card p-6" data-testid="assignments"><h2 class="font-display text-lg font-bold text-ink">Assigned mocks</h2>
+    <ul class="mt-3 divide-y divide-slate-100">{% for r in assignments %}<li class="flex items-center gap-3 py-3"><span class="min-w-0 flex-1"><a class="block truncate font-medium text-ink hover:text-brand" href="{% url 'clients:mock' r.pack.pk %}">{{ r.pack.title }}</a><span class="text-xs text-slate-500">{% if r.assignment.due_on %}Due {{ r.assignment.due_on|date:"j M" }}{% else %}No deadline{% endif %}{% if not r.assignment.student_id %} · given to everyone{% endif %}</span></span>{% if r.state == "done" and r.attempt.status == "scored" %}{% include "app/_score.html" with a=r.attempt %}{% endif %}{% include "clients/_state.html" with state=r.state %}{% if r.assignment.student_id %}<form method="post" action="{% url 'clients:unassign' r.assignment.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}"><button class="grid h-8 w-8 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-red-700" aria-label="Remove {{ r.pack.title }}">{% include "components/icon.html" with name="x" cls="h-4 w-4" %}</button></form>{% endif %}</li>{% empty %}<li class="py-4 text-sm text-slate-500">Nothing assigned yet.</li>{% endfor %}</ul>
+    <form method="post" action="{% url 'clients:assign' %}" class="mt-4 space-y-3 border-t border-slate-100 pt-4" data-testid="assign-form">{% csrf_token %}<input type="hidden" name="students" value="{{ member.user_id }}"><input type="hidden" name="next" value="{{ request.path }}">
+      <label class="block text-sm font-semibold text-ink">Assign a mock<select name="packs" class="field mt-1 font-normal" required><option value="">Choose…</option>{% for p in packs %}<option value="{{ p.pk }}">{{ p.exam.name }}: {{ p.title }}</option>{% endfor %}</select></label>
+      <div class="grid gap-3 sm:grid-cols-2"><label class="text-sm font-semibold text-ink">Due date <span class="font-normal text-slate-500">(optional)</span><input type="date" name="due_on" min="{{ today|date:'Y-m-d' }}" class="field mt-1 font-normal"></label><label class="text-sm font-semibold text-ink">Note <span class="font-normal text-slate-500">(optional)</span><input name="note" maxlength="300" class="field mt-1 font-normal"></label></div>
+      <button class="btn-primary">Assign</button></form>
+  </div>
+  <div class="card scroll-mt-20 p-6" id="practice"><h2 class="font-display text-lg font-bold text-ink">Practice rules</h2><p class="mt-1 mb-4 text-sm text-slate-500">{% if own_rule %}These apply to this student only.{% else %}Using the default for all students. Save here to give this student their own.{% endif %}</p>
+    {% url 'clients:student_rule' member.user_id as rule_url %}{% include "clients/_rule_form.html" with action=rule_url %}</div>
+</section>
+{% include "analytics/_insights_body.html" %}
+<section class="card mt-6 overflow-hidden">
+  <h2 class="px-6 pt-6 font-display text-lg font-bold text-ink">Attempts</h2>
+  <ul class="mt-3 divide-y divide-slate-100 border-t border-slate-100" data-testid="student-attempts">
+    {% for a in attempts %}
+    <li class="flex items-center gap-4 px-6 py-4">
+      <div class="min-w-0 flex-1"><p class="truncate font-medium text-ink">{{ a.pack.title|default:a.exam.name }}</p><p class="text-xs text-slate-500">{{ a.get_mode_display }}{% if a.section_code %} · {{ a.get_section_code_display }}{% endif %} · {{ a.submitted_at|default:a.started_at|date:"j M Y" }}</p></div>
+      {% if a.status == "in_progress" %}<span class="chip-brand">In progress</span>{% else %}{% include "app/_score.html" %}{% if a.status == "scored" %}<a class="btn-ghost shrink-0 px-3 py-1.5" href="{% url 'clients:attempt' a.pk %}">Review</a>{% endif %}{% endif %}
+    </li>
+    {% empty %}<li class="px-6 py-10 text-center text-sm text-slate-500">This student hasn't started any attempts yet.</li>{% endfor %}
+  </ul>
+</section>
+<p class="mt-4 text-xs text-slate-500">{{ PRACTICE_SCORE_DISCLAIMER }}</p>
+{% endblock %}

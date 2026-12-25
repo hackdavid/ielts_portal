@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from django.contrib import messages
 from django.db.models import Prefetch
 from django.shortcuts import redirect
@@ -8,14 +10,14 @@ from django.views.generic import ListView, TemplateView, View
 
 from accounts.permissions import StudentRequiredMixin
 from accounts.services import get_profile
-from attempts.models import Attempt
+from attempts.models import Attempt, FeedbackNote
 from attempts.services import open_adaptive, start_adaptive
-from catalog.access import visible
+from catalog.access import assignments_for, practice_questions, practice_rule
 from catalog.models import Exam, PortalSettings, Question, Section
 from catalog.views import exam_packs, labelled_plan, practice_sections
 from scoring.models import ScoreBreakdown
 
-from . import adaptive
+from . import adaptive, levels
 from .insights import next_step, score_history, skill_profile, study_streak
 
 MINUTES = (10, 20, 40)
@@ -75,6 +77,13 @@ class DashboardView(StudentRequiredMixin, TemplateView):
                 pack.plan = labelled_plan(pack)
             skills = skill_profile(user, exam)
             target = target_for(profile, exam)
+            view = adaptive.overview(user, exam, target)
+            rule = practice_rule(self.request)
+            waiting = assigned_mocks(self.request, exam)
+            todo = [r["pack"] for r in waiting if r["state"] != "done"]
+            tasks = levels.plan_day(user, exam, todo, rule.counts if rule else None)
+            for task in tasks:
+                task.url = levels.task_link(task)
             context.update(
                 packs=packs,
                 sections=practice_sections(exam, self.request),
@@ -84,11 +93,68 @@ class DashboardView(StudentRequiredMixin, TemplateView):
                     "minutes": MINUTES,
                     "default": PortalSettings.load().smart_minutes,
                     "focus": adaptive.focus_types(user, exam, target),
-                    "overview": adaptive.overview(user, exam, target),
+                    "overview": view,
                     "open": open_adaptive(user, exam),
+                    "fixed": sum(rule.counts.values()) if rule and rule.counts else 0,
+                    "rule": rule,
                 },
+                journey=levels.journey(user, exam),
+                tasks=tasks,
+                tasks_done=sum(t.complete for t in tasks),
+                xp_days=bars(levels.xp_by_day(user, exam)),
+                suggestions=levels.suggestions(user, exam, view),
+                assigned=waiting,
+                graph=levels.learning_graph(user, exam, 30),
+                feedback=FeedbackNote.objects.filter(
+                    attempt__user=user,
+                    created_at__gte=timezone.now() - timedelta(days=14),
+                ).select_related("author__profile", "attempt__pack")[:3],
             )
         return context
+
+
+def bars(rows):
+    top = max([r["n"] for r in rows] + [1])
+    return [{**r, "pct": round(100 * r["n"] / top)} for r in rows]
+
+
+def assigned_mocks(request, exam):
+    """This student's assignments with their state, the most urgent first."""
+    from clients.services import progress_rows
+    from tenancy.models import Membership
+
+    if not assignments_for(request):
+        return []
+    member = Membership.objects.filter(
+        user=request.user, is_active=True, tenant_id=request.auth_context["tenant_id"]
+    ).select_related("user__profile", "tenant")
+    if not member:
+        return []
+    rows = progress_rows(member[0].tenant, student=request.user, members=member)
+    return [r for r in rows if r["pack"].exam_id == exam.pk and r["pack"].is_active]
+
+
+class PathView(StudentRequiredMixin, TemplateView):
+    """The whole road: stages, what each asks for, tasks and milestones."""
+
+    template_name = "analytics/path.html"
+
+    def get_context_data(self, **kwargs):
+        user, profile = self.request.user, get_profile(self.request.user)
+        exam = active_exam(self.request)
+        view = adaptive.overview(user, exam, target_for(profile, exam))
+        streak = study_streak(user)
+        return super().get_context_data(
+            exam=exam,
+            journey=levels.journey(user, exam),
+            streak=streak,
+            xp_days=bars(levels.xp_by_day(user, exam, 28)),
+            milestones=levels.milestones(user, exam, view, streak),
+            recent_xp=user.xp_events.filter(exam=exam, amount__gt=0).order_by(
+                "-earned_on", "-pk"
+            )[:10],
+            **kwargs,
+        )
 
 
 @method_decorator(require_POST, name="dispatch")
@@ -105,11 +171,13 @@ class SmartStartView(StudentRequiredMixin, View):
         minutes = min(120, max(5, int(raw))) if raw.isdecimal() else None
         section = request.POST.get("section")
         section = section if section in Section.values else None
+        rule = practice_rule(request)
         chosen = adaptive.build_session(
             request.user,
             exam,
-            visible(Question.objects.all(), request),
+            practice_questions(Question.objects.all(), request),
             minutes=minutes,
+            counts=rule.counts if rule else None,
             section=section,
             target=target_for(get_profile(request.user), exam),
         )
@@ -144,6 +212,7 @@ def student_insights(user, profile, exam):
         "profile": profile,
         "overview": adaptive.overview(user, exam, target),
         "history": score_history(user, exam),
+        "graph": levels.learning_graph(user, exam),
         "streak": study_streak(user),
         "today": timezone.localdate(),
     }

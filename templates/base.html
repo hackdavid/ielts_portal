@@ -12,7 +12,7 @@
   <link rel="preload" href="{% static 'vendor/fonts/jakarta-var.woff2' %}" as="font" type="font/woff2" crossorigin>
   <link rel="icon" href="{% static 'favicon.svg' %}" type="image/svg+xml">
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
-  {% block brand_vars %}{% endblock %}
+  {% block brand_vars %}{% if brand.color %}<style>:root{--brand:{{ brand.color }}}</style>{% endif %}{% endblock %}
   <script defer src="{% static 'vendor/motion.js' %}"></script>
   <script defer src="{% static 'js/api.js' %}"></script>
   <script defer src="{% static 'js/app.js' %}"></script>

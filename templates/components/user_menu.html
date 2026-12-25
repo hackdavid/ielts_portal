@@ -10,11 +10,12 @@
     <div class="px-3 py-2">
       <p class="truncate text-sm font-semibold text-ink">{{ user.profile.display_name|default:user.username }}</p>
       <p class="truncate text-xs text-slate-500">{{ user.email }}</p>
-      {% if auth_context %}<span class="chip-brand mt-2" data-testid="role-badge">{% if auth_context.role == "org" %}Org · {{ auth_context.tenant_name }}{% elif auth_context.role == "super_admin" %}Super admin{% else %}Student{% if auth_context.tenant_name %} · {{ auth_context.tenant_name }}{% endif %}{% endif %}</span>{% endif %}
+      {% if auth_context %}<span class="chip-brand mt-2" data-testid="role-badge">{% if auth_context.role == "org" %}Client · {{ auth_context.tenant_name }}{% elif auth_context.role == "super_admin" %}Admin{% else %}Student{% if not auth_context.is_default %} · {{ auth_context.tenant_name }}{% endif %}{% endif %}</span>{% endif %}
     </div>
     <div class="my-1 h-px bg-slate-100"></div>
     <a class="side-link" href="{% url 'accounts:home' %}" role="menuitem">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 12 12 4l9 8M5 10v10h14V10"/></svg>Dashboard</a>
+    {% for item in app_nav %}{% if not item.phone %}<a class="side-link lg:hidden" href="{{ item.url }}" role="menuitem">{% include "components/icon.html" with name=item.icon %}{{ item.label }}</a>{% endif %}{% endfor %}
     <button type="button" class="side-link w-full text-red-600 hover:bg-red-50 hover:text-red-700" role="menuitem" :disabled="busy" data-testid="logout"
             @click="busy = true; api.post('/auth/logout/').then(d => location.assign(d.redirect)).catch(() => busy = false)">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M15 17l5-5-5-5M20 12H9M12 20H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7"/></svg>Log out</button>

@@ -3,9 +3,9 @@ import wave
 from unittest import mock
 
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
-from django.db import IntegrityError
 from django.test import TestCase, override_settings
 
 from attempts.models import QuestionExposure
@@ -176,10 +176,10 @@ class PoolAndExposureTests(TestCase):
     def test_mock_question_only_in_one_pack(self):
         item = MockPackItem.objects.first()
         other = MockPack.objects.exclude(pk=item.pack_id).first()
-        with self.assertRaises(IntegrityError):
-            MockPackItem.objects.create(
+        with self.assertRaises(ValidationError):
+            MockPackItem(
                 pack=other, question=item.question, order=999, section_code="reading"
-            )
+            ).full_clean()
 
     def test_practice_lists_exclude_mock_pool_and_prefer_unseen(self):
         qtype = QT.objects.get(exam__code="PTE_ACADEMIC", code="WFD")

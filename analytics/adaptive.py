@@ -143,7 +143,9 @@ def target_mastery(exam, target):
 def type_weights(exam):
     """How much of the real test each question type is, from the full mock."""
     rows = (
-        MockPackItem.objects.filter(pack__exam=exam, pack__is_active=True)
+        MockPackItem.objects.filter(
+            pack__exam=exam, pack__is_active=True, pack__tenant=None
+        )
         .values("question__question_type")
         .annotate(n=Count("id"))
         .values_list("question__question_type", "n")
@@ -264,16 +266,21 @@ def wanted_level(mastery, success):
     return max(1, min(5, round((points - 20) / 15 + 1)))
 
 
-def build_session(user, exam, questions, *, minutes=None, section=None, target=None):
+def build_session(
+    user, exam, questions, *, minutes=None, section=None, target=None, counts=None
+):
     """Choose practice questions → [{question, seconds, reason}] in exam order.
 
-    `questions` is the queryset the student is allowed to see.
+    `questions` is the queryset the student is allowed to see. With `counts`
+    ({section: number of question sets}, set by the client) those numbers decide
+    the length instead of the time.
     """
     settings = PortalSettings.load()
     budget = 60 * (minutes or settings.smart_minutes)
     pool = questions.filter(exam=exam, pool__in=Question.PRACTICE_POOLS, is_active=True)
     if section:
         pool = pool.filter(question_type__section=section)
+        counts = {section: counts.get(section, 0)} if counts else None
     by_type = defaultdict(list)
     for q in pool.select_related("question_type__exam", "audio", "stimulus"):
         by_type[q.question_type].append(q)
@@ -307,6 +314,7 @@ def build_session(user, exam, questions, *, minutes=None, section=None, target=N
     ranks = {qt: priority(qt) for qt in by_type}
     limit = budget if section else budget * 0.5
     spent, per_section, chosen = 0, defaultdict(int), []
+    picked = defaultdict(int)
     while ranks:
         qt = max(ranks, key=lambda t: (ranks[t], -t.pk))
         s = states.get(qt.pk)
@@ -322,21 +330,26 @@ def build_session(user, exam, questions, *, minutes=None, section=None, target=N
         placed = False
         for *_, q in fresh + old:
             seconds = question_seconds(q)
-            if spent + seconds > budget * 1.1:
+            if counts:
+                if picked[qt.section] >= counts.get(qt.section, 0):
+                    continue
+            elif spent + seconds > budget * 1.1:
                 continue
-            if per_section[qt.section] and per_section[qt.section] + seconds > limit:
+            elif per_section[qt.section] and per_section[qt.section] + seconds > limit:
                 continue
             chosen.append(
                 {"question": q, "seconds": seconds, "reason": _reason(s, q, goal, now)}
             )
             spent += seconds
+            picked[qt.section] += 1
             per_section[qt.section] += seconds
             placed = True
             break
         ranks[qt] *= 0.45
-        if not placed or sum(c["question"].question_type == qt for c in chosen) >= 3:
+        same = sum(c["question"].question_type == qt for c in chosen)
+        if not placed or (same >= 3 and not counts):
             del ranks[qt]
-        if spent >= budget * 0.95:
+        if not counts and spent >= budget * 0.95:
             break
     from catalog.demo import SECTION_ORDER
 

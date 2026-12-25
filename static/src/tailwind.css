@@ -268,3 +268,15 @@
   .exam-shell[data-contrast="dark"] .exam-stage :is(.exam-passage, .exam-question, .exam-option, .exam-input, .rounded-2xl) { background-color: #000; color: #fde047; border-color: #fde04766; }
   .exam-shell[data-contrast="dark"] .exam-stage :is(.text-ink, .text-slate-500, .text-slate-600, .text-brand), .exam-shell[data-contrast="dark"] .exam-banner :is(.text-ink, .text-brand, .text-slate-500) { color: #fde047; }
 }
+
+/* Plain Django widgets inside client forms */
+@layer components {
+  .form-field > input:not([type="checkbox"], [type="radio"], [type="color"], [type="file"]), .form-field > select, .form-field > textarea { @apply field; }
+  .form-field > input[type="color"] { @apply h-11 w-20 cursor-pointer rounded-xl border border-slate-300 bg-white p-1; }
+  .form-field > input[type="file"] { @apply block w-full text-sm; }
+}
+
+/* Working pages show everything at once; scroll effects are for the public site. */
+.js .app-shell [data-animate] { opacity: 1; transform: none; transition: none; }
+/* Long titles shrink with an ellipsis instead of widening the page. */
+.app-shell .grid > * { min-width: 0; }

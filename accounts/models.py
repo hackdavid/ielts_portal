@@ -30,8 +30,8 @@ class User(AbstractUser):
 
 class Role(models.TextChoices):
     STUDENT = "student", "Student"
-    ORG = "org", "Organisation"
-    SUPER_ADMIN = "super_admin", "Super admin (Django admin)"
+    ORG = "org", "Client"
+    SUPER_ADMIN = "super_admin", "Admin"
 
 
 class UserProfile(TimeStampedModel):

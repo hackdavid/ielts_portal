@@ -15,10 +15,11 @@ Open http://127.0.0.1:8000/accounts/login/ and use a demo account:
 
 | user | password | role |
 |------|----------|------|
-| `student` | `student12345` | IELTS student |
-| `learner` | `learner12345` | PTE student in the demo institute |
-| `teacher` | `teacher12345` | institute teacher (`/org/`) |
-| `admin` | `admin12345` | site admin (`/admin/`) |
+| `admin` | `admin12345` | **Admin**: all clients (`/manage/`), site admin (`/admin/`) |
+| `teacher` | `teacher12345` | **Client**: Kathmandu Demo Institute (`/client/`) |
+| `anjali` | `anjali12345` | **Student** of that client, with three weeks of history |
+| `learner` | `learner12345` | **Student** of that client (PTE), no history |
+| `student` | `student12345` | **Student** from the website (default client) |
 
 These logins are for local use only. No API keys are needed. Guide to the main features,
 scoring rules and production setup: [`docs/GUIDE.md`](docs/GUIDE.md).
@@ -35,12 +36,13 @@ scoring rules and production setup: [`docs/GUIDE.md`](docs/GUIDE.md).
 | `pages/` | Public pages (landing, about, contact) |
 | `core/` | Shared base models (`TimeStampedModel`), context processors, `/api/health/`, `manage.py tailwind` |
 | `accounts/` | Custom `User` + `UserProfile` |
-| `tenancy/` | `Tenant`, `Membership` |
+| `tenancy/` | Clients (`Tenant`), `Membership`, `AccessInvite`; one default client for website sign-ups |
 | `catalog/` | `Exam`, `QuestionType`, `Question`, `Asset`, `Tag`, `MockPack`, `MockPackItem`, `StudyAid` |
 | `attempts/` | `Attempt`, `AttemptItem`, `FeedbackNote` |
 | `scoring/` | `ScoreBreakdown`, `ScoringConfig` |
 | `plans/` | `Plan`, `PlanDay`, `PlanEnrolment`, `PlanDayProgress`, `Entitlement` |
-| `analytics/`, `institute/` | Placeholders for Phase 5 / 6 views |
+| `analytics/` | Student dashboard, skills, levels, stages, daily tasks, insights |
+| `clients/` | Client dashboard (`/client/`), mock builder, assignments, practice rules; admin area (`/manage/`) |
 | `templates/` | All templates (`base.html`, `components/`, `<app>/…`) |
 | `static/src/tailwind.css` | Tailwind source → built to `static/css/app.css` |
 | `static/js/api.js` | Central browser API client (`window.api`) — use it for every JSON call |
@@ -58,6 +60,20 @@ uv run python manage.py runserver
 ```
 
 Open http://127.0.0.1:8000/ (admin at `/admin/`). Settings read `DJANGO_*` env vars (see `.env.example`).
+
+## Test server
+
+```bash
+# With Docker (web + PostgreSQL), http://localhost:8000
+echo "DJANGO_SECRET_KEY=$(openssl rand -hex 32)" >> .env
+docker compose up --build
+
+# Without Docker
+uv sync --extra postgres --extra server --no-dev
+uv run python scripts/start_server.py
+```
+
+The second way needs the variables in [`docs/GUIDE.md`](docs/GUIDE.md#test-and-production-servers).
 
 ## Tailwind
 

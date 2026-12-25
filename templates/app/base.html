@@ -5,9 +5,9 @@
 {% block footer %}{% endblock %}
 {% block main %}
 <aside class="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-slate-200/80 bg-white/90 backdrop-blur-xl lg:flex">
-  <div class="flex h-16 items-center px-5">{% include "components/logo.html" %}</div>
+  <div class="flex h-16 items-center px-5">{% if brand.logo %}<a href="{% url 'accounts:home' %}" class="flex min-w-0 items-center gap-2.5"><img src="{{ brand.logo }}" alt="" class="h-9 max-w-24 object-contain"><span class="truncate font-display font-extrabold text-ink">{{ auth_context.tenant_name }}</span></a>{% else %}{% include "components/logo.html" %}{% endif %}</div>
   <nav class="flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label="App">
-    <p class="px-3 pb-2 text-[11px] font-semibold tracking-[0.14em] text-slate-400 uppercase">{% if auth_context.role == "org" %}Institute{% else %}Learn{% endif %}</p>
+    <p class="px-3 pb-2 text-[11px] font-semibold tracking-[0.14em] text-slate-400 uppercase">{% if client_side %}Client{% elif auth_context.role == "super_admin" %}Admin{% else %}Learn{% endif %}</p>
     {% for item in app_nav %}
     <a class="side-link" href="{{ item.url }}"{% if item.active %} aria-current="page"{% endif %}>{% include "components/icon.html" with name=item.icon %}{{ item.label }}</a>
     {% endfor %}
@@ -15,20 +15,27 @@
   <div class="p-3">
     <div class="relative isolate overflow-hidden rounded-2xl bg-aurora p-4 text-white">
       <div class="pointer-events-none absolute inset-0 -z-10 bg-grid opacity-60"></div>
-      {% if auth_context.role == "org" %}
-      <p class="text-[11px] font-semibold tracking-[0.14em] text-aurora-3 uppercase">Your institute</p>
+      {% if client_side %}
+      <p class="text-[11px] font-semibold tracking-[0.14em] text-aurora-3 uppercase">Your organisation</p>
       <p class="mt-1 font-display font-bold">{{ auth_context.tenant_name }}</p>
-      <p class="mt-1 text-xs text-slate-300">Invite students and follow their progress.</p>
+      <p class="mt-1 text-xs text-slate-300">Build mocks, assign them and follow every student.</p>
+      {% elif auth_context.role == "super_admin" %}
+      <p class="text-[11px] font-semibold tracking-[0.14em] text-aurora-3 uppercase">Platform</p>
+      <p class="mt-1 font-display font-bold">You run every client</p>
+      <p class="mt-1 text-xs text-slate-300">Questions, exam times and marking are in Site admin.</p>
       {% else %}
-      <p class="text-[11px] font-semibold tracking-[0.14em] text-aurora-3 uppercase">Adaptive path</p>
-      <p class="mt-1 font-display font-bold">Built from your scores</p>
-      <p class="mt-1 text-xs text-slate-300">Your next step updates after every scored attempt.</p>
+      <p class="text-[11px] font-semibold tracking-[0.14em] text-aurora-3 uppercase">Your path</p>
+      <p class="mt-1 font-display font-bold">Built from your answers</p>
+      <p class="mt-1 text-xs text-slate-300">Tasks and stages update after every test.</p>
       {% endif %}
     </div>
   </div>
 </aside>
 
-<div class="flex min-h-full flex-col lg:pl-64">
+<div class="app-shell flex min-h-full flex-col lg:pl-64">
+  {% if auth_context.acting and client_side %}
+  <div class="flex flex-wrap items-center justify-center gap-3 bg-ink px-4 py-2 text-sm text-white" data-testid="acting-bar"><span>You are viewing <strong>{{ auth_context.tenant_name }}</strong> as the admin.</span><form method="post" action="{% url 'manage:leave' %}">{% csrf_token %}<button class="rounded-lg bg-white/15 px-3 py-1 font-semibold hover:bg-white/25">Back to all clients</button></form></div>
+  {% endif %}
   <header class="sticky top-0 z-30 border-b border-slate-200/70 bg-white/80 backdrop-blur-xl">
     <div class="flex h-16 items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
       <div class="flex min-w-0 items-center gap-3">
@@ -46,9 +53,9 @@
 
 {% if app_nav %}
 <nav class="fixed inset-x-0 bottom-0 z-40 flex border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden" aria-label="App tabs">
-  {% for item in app_nav %}
+  {% for item in app_nav %}{% if item.phone %}
   <a class="tab-link" href="{{ item.url }}"{% if item.active %} aria-current="page"{% endif %}>{% include "components/icon.html" with name=item.icon %}<span class="truncate">{{ item.label }}</span></a>
-  {% endfor %}
+  {% endif %}{% endfor %}
 </nav>
 {% endif %}
 {% endblock %}

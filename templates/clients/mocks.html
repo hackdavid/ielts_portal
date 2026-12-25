@@ -1,0 +1,13 @@
+{% extends "app/base.html" %}
+{% block title %}Mock tests | {{ tenant.name }}{% endblock %}
+{% block crumbs %}{{ tenant.name }} · Mock tests{% endblock %}
+{% block content %}
+<div class="mb-8 flex flex-wrap items-end justify-between gap-4">
+  <div><h1 class="font-display text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">Mock tests</h1><p class="mt-2 max-w-2xl text-slate-600">{% if tenant.mock_access == "assigned" %}Students see only the mocks you assign.{% else %}Students see every ready-made mock. Your own mocks appear when you assign them.{% endif %} <a class="font-semibold text-brand hover:underline" href="{% url 'clients:settings' %}">Change</a></p></div>
+  <a class="btn-primary" href="{% url 'clients:mock_new' %}" data-testid="new-mock">Create a mock</a>
+</div>
+<h2 class="font-display text-xl font-bold text-ink">Made by you</h2>
+<div class="mt-4 grid gap-4 md:grid-cols-2 lg:grid-cols-3" data-testid="own-mocks">{% for p in own %}{% include "clients/_mock_card.html" %}{% empty %}<p class="card col-span-full p-8 text-center text-sm text-slate-500">You have no mocks of your own yet. Create one to choose the questions, time and difficulty for each skill.</p>{% endfor %}</div>
+<h2 class="mt-10 font-display text-xl font-bold text-ink">Ready-made</h2>
+<div class="mt-4 grid gap-4 md:grid-cols-2 lg:grid-cols-3">{% for p in platform %}{% include "clients/_mock_card.html" %}{% endfor %}</div>
+{% endblock %}

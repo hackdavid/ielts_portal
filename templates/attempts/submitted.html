@@ -31,6 +31,14 @@
     {% endif %}
   </section>
 
+  {% with p=attempt.meta.progress %}{% if p %}
+  <section data-animate class="card flex flex-wrap items-center gap-x-8 gap-y-3 p-6 {% if p.stage_up or p.level_up %}border-brand/30 bg-brand/5{% endif %}" data-testid="xp-earned">
+    <p class="font-display text-3xl font-extrabold text-brand">+{{ p.xp }} XP</p>
+    <div class="min-w-0 flex-1"><p class="font-semibold text-ink">{% if p.stage_up %}New stage: {{ p.stage }}!{% elif p.level_up %}You reached level {{ p.level }}!{% else %}Level {{ p.level }} · {{ p.stage }}{% endif %}</p><p class="text-sm text-slate-600">{% if p.xp %}Your tasks and path are up to date.{% else %}Answer questions to earn XP.{% endif %}</p></div>
+    {% if auth_context.role == "student" %}<a class="btn-ghost" href="{% url 'analytics:path' %}">See my path</a>{% endif %}
+  </section>
+  {% endif %}{% endwith %}
+
   {% if practice %}
   <section data-animate class="card overflow-hidden" data-testid="session-items">
     <h2 class="px-6 pt-6 font-display text-lg font-bold text-ink">This session</h2>

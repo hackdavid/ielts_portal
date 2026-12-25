@@ -1,0 +1,10 @@
+{% extends "app/focus.html" %}
+{% block title %}Access paused | IELTS Portal{% endblock %}
+{% block focus_title %}Access paused{% endblock %}
+{% block content %}
+<section class="card mx-auto mt-10 max-w-md p-8 text-center">
+  <span class="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-brand/10 text-brand">{% include "components/icon.html" with name="lock" cls="h-6 w-6" %}</span>
+  <h1 class="mt-5 font-display text-2xl font-extrabold text-ink">{{ auth_context.tenant_name }} is paused</h1>
+  <p class="mt-3 text-slate-600">Access for this organisation is on hold. Your results are safe. {% if auth_context.role == "org" %}Contact <a class="font-semibold text-brand hover:underline" href="mailto:{{ CONTACT_EMAIL }}">{{ CONTACT_EMAIL }}</a> to reactivate it.{% else %}Please ask {{ auth_context.tenant_name }} about it.{% endif %}</p>
+</section>
+{% endblock %}

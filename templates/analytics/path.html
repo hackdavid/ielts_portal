@@ -1,0 +1,29 @@
+{% extends "app/base.html" %}
+{% block title %}My path | IELTS Portal{% endblock %}
+{% block crumbs %}My path{% endblock %}
+{% block content %}
+<section class="relative isolate mb-6 overflow-hidden rounded-[1.75rem] bg-aurora p-6 text-white sm:p-8">
+  <div class="pointer-events-none absolute inset-0 -z-10 bg-grid opacity-70"></div>
+  <div class="flex flex-wrap items-center gap-6">{% include "analytics/_level.html" with j=journey %}
+    <div class="min-w-0 flex-1"><p class="text-sm font-semibold text-aurora-3">{{ exam.name }}</p><h1 class="mt-1 font-display text-3xl font-extrabold">{{ journey.stage }}</h1><p class="mt-1 text-slate-300">{{ journey.about }}</p></div>
+    <dl class="flex gap-8 text-center"><div><dd class="font-display text-2xl font-extrabold">{{ journey.xp }}</dd><dt class="text-xs text-slate-300">Total XP</dt></div><div><dd class="font-display text-2xl font-extrabold">{{ journey.left }}</dd><dt class="text-xs text-slate-300">to level {{ journey.level|add:1 }}</dt></div><div><dd class="font-display text-2xl font-extrabold">{{ streak }}</dd><dt class="text-xs text-slate-300">day streak</dt></div></dl>
+  </div>
+</section>
+<div class="grid gap-6 lg:grid-cols-[1.5fr_1fr]">
+  <section class="card p-6"><h2 class="font-display text-lg font-bold text-ink">Stages</h2><p class="mt-1 text-sm text-slate-500">Levels come from practice. Stages come from skill, so each one means you can do more.</p>
+    <ol class="mt-6" data-testid="stages">{% for s in journey.path %}
+      <li class="relative flex gap-4 pb-7 last:pb-0">{% if not forloop.last %}<span class="absolute top-10 bottom-0 left-5 w-0.5 {% if s.state == 'done' %}bg-emerald-500{% else %}bg-slate-200{% endif %}"></span>{% endif %}
+        <span class="relative grid h-10 w-10 shrink-0 place-items-center rounded-full font-display font-bold {% if s.state == 'done' %}bg-emerald-600 text-white{% elif s.state == 'now' %}bg-brand text-brand-fg ring-4 ring-brand/20{% elif s.state == 'next' %}border-2 border-brand text-brand{% else %}bg-slate-100 text-slate-500{% endif %}">{% if s.state == "done" %}✓{% else %}{{ forloop.counter }}{% endif %}</span>
+        <div class="min-w-0 flex-1 pt-1"><div class="flex flex-wrap items-center gap-2"><p class="font-display font-bold text-ink">{{ s.name }}</p>{% if s.state == "now" %}<span class="chip-brand">You are here</span>{% elif s.state == "next" %}<span class="chip-muted">Next</span>{% endif %}{% if s.score %}<span class="text-xs text-slate-500">about {% if exam.kind == "ielts" %}band {{ s.score }}{% else %}{{ s.score }} of 90{% endif %}</span>{% endif %}</div>
+        <p class="mt-0.5 text-sm text-slate-600">{{ s.about }}</p>
+        {% if s.state == "next" %}<div class="mt-4 rounded-2xl border border-slate-200 p-4">{% include "analytics/_needs.html" with needs=s.needs links=True %}</div>
+        {% elif s.state == "later" %}<details class="mt-1.5"><summary class="cursor-pointer text-xs font-semibold text-brand">What it takes</summary><div class="mt-3">{% include "analytics/_needs.html" with needs=s.needs links=False %}</div></details>{% endif %}</div>
+      </li>{% endfor %}</ol>
+  </section>
+  <div class="space-y-6">
+    <section class="card p-6"><h2 class="font-display text-lg font-bold text-ink">XP, last 4 weeks</h2><div class="mt-5">{% include "analytics/_bars.html" with rows=xp_days unit=" XP" label="XP per day" %}</div></section>
+    <section class="card p-6" data-testid="milestones"><h2 class="font-display text-lg font-bold text-ink">Milestones</h2><ul class="mt-4 space-y-3">{% for m in milestones %}<li class="flex items-center gap-3"><span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl {% if m.met %}bg-amber-100 text-amber-800{% else %}bg-slate-100 text-slate-400{% endif %}">{% include "components/icon.html" with name="trophy" cls="h-4 w-4" %}</span><div class="min-w-0 flex-1"><p class="text-sm font-semibold text-ink">{{ m.name }}</p><p class="text-xs text-slate-500">{{ m.text }}</p></div><span class="text-xs font-semibold {% if m.met %}text-emerald-700{% else %}text-slate-500{% endif %}">{% if m.met %}Done{% else %}{{ m.have }}/{{ m.want }}{% endif %}</span></li>{% endfor %}</ul></section>
+    <section class="card p-6"><h2 class="font-display text-lg font-bold text-ink">Recent XP</h2><ul class="mt-3 divide-y divide-slate-100 text-sm">{% for e in recent_xp %}<li class="flex justify-between gap-3 py-2"><span class="min-w-0 truncate text-slate-700">{{ e.label }}</span><span class="font-semibold text-ink">+{{ e.amount }}</span></li>{% empty %}<li class="py-2 text-slate-500">Finish a session to earn your first XP.</li>{% endfor %}</ul></section>
+  </div>
+</div>
+{% endblock %}

@@ -1,4 +1,7 @@
+import re
+
 from django.conf import settings
+from django.core.files.storage import default_storage
 
 
 def site(request):
@@ -9,29 +12,47 @@ def site(request):
     }
 
 
+# (label, icon, view names, shown in the phone tab bar)
 STUDENT_NAV = [
-    ("Dashboard", "home", {"analytics:dashboard"}),
+    ("Dashboard", "home", {"analytics:dashboard"}, True),
     (
         "Practice",
         "grid",
         {"catalog:exam_list", "catalog:exam_detail", "catalog:qtype_list"},
+        True,
     ),
     (
         "Mock tests",
         "layers",
         {"catalog:mock_list", "catalog:mock_detail", "plans:locked"},
+        True,
     ),
-    ("Insights", "trend", {"analytics:insights"}),
-    ("Results", "chart", {"analytics:results", "attempts:done", "attempts:review"}),
-]
-ORG_NAV = [
-    ("Overview", "home", {"institute:console"}),
+    ("My path", "route", {"analytics:path"}, True),
+    ("Insights", "trend", {"analytics:insights"}, True),
     (
-        "Students",
-        "users",
-        {"institute:students", "institute:student_detail", "institute:attempt"},
+        "Results",
+        "chart",
+        {"analytics:results", "attempts:done", "attempts:review"},
+        False,
     ),
-    ("Access & invites", "mail", {"institute:access"}),
+]
+CLIENT_NAV = [
+    ("Overview", "home", {"clients:console"}, True),
+    ("Students", "users", {"clients:students", "clients:student_detail"}, True),
+    (
+        "Mock tests",
+        "layers",
+        {"clients:mocks", "clients:mock", "clients:mock_new", "clients:question"},
+        True,
+    ),
+    ("Results", "chart", {"clients:results", "clients:attempt"}, True),
+    ("Invites", "mail", {"clients:access"}, False),
+    ("Settings", "settings", {"clients:settings"}, True),
+]
+ADMIN_NAV = [
+    ("Clients", "building", {"manage:overview", "manage:client"}, True),
+    ("Add a client", "spark", {"manage:onboard"}, True),
+    ("Site admin", "settings", set(), True),
 ]
 
 
@@ -51,6 +72,7 @@ def _student_urls(user):
         if exam
         else exams,
         reverse("catalog:mock_list", args=[exam.slug]) if exam else exams,
+        reverse("analytics:path"),
         reverse("analytics:insights"),
         reverse("analytics:results"),
     ]
@@ -69,17 +91,42 @@ def app_nav(request):
     view = match.view_name if match else ""
     if context["role"] == Role.STUDENT:
         rows, urls = STUDENT_NAV, _student_urls(request.user)
-    elif context["role"] == Role.ORG:
-        rows = ORG_NAV
-        urls = [
-            reverse(n)
-            for n in ("institute:console", "institute:students", "institute:access")
-        ]
+    elif context["role"] == Role.ORG or (
+        context["acting"] and not view.startswith("manage:")
+    ):
+        names = ("console", "students", "mocks", "results", "access", "settings")
+        rows, urls = CLIENT_NAV, [reverse(f"clients:{n}") for n in names]
     else:
-        return {}
+        names = ("manage:overview", "manage:onboard", "admin:index")
+        rows, urls = ADMIN_NAV, [reverse(n) for n in names]
     return {
         "app_nav": [
-            {"label": label, "icon": icon, "url": url, "active": view in names}
-            for (label, icon, names), url in zip(rows, urls)
-        ]
+            {
+                "label": label,
+                "icon": icon,
+                "url": url,
+                "active": view in names,
+                "phone": phone,
+            }
+            for (label, icon, names, phone), url in zip(rows, urls)
+        ],
+        "client_side": rows is CLIENT_NAV,
+        "brand": _brand(context),
     }
+
+
+def contrast_on_white(color):
+    """WCAG contrast ratio of a #rrggbb colour against white."""
+    parts = [int(color[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+    r, g, b = (
+        p / 12.92 if p <= 0.04045 else ((p + 0.055) / 1.055) ** 2.4 for p in parts
+    )
+    return 1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05)
+
+
+def _brand(context):
+    """The client's colour and logo, for its students and staff."""
+    color = context["color"]
+    ok = re.fullmatch(r"#[0-9a-fA-F]{6}", color or "") and contrast_on_white(color) >= 3
+    logo = default_storage.url(context["logo"]) if context["logo"] else ""
+    return {"color": color if ok else "", "logo": logo}

@@ -4,8 +4,8 @@ from django.db import transaction
 from django.urls import reverse
 from django.utils import timezone
 
-from tenancy.models import AccessInvite, Membership
-from tenancy.services import has_free_seat
+from tenancy.models import AccessInvite, Membership, Tenant
+from tenancy.services import default_client, has_free_seat, join
 
 from .firebase import FirebaseAuthError
 from .models import Role, User, UserProfile
@@ -54,55 +54,78 @@ def user_from_claims(claims, email):
 
 
 def apply_invitations(user):
-    """Turn active access emails for this user into memberships."""
+    """Join the client that invited this email address.
+
+    A student has one client, so only the newest open invitation is used, and an
+    invitation from a second client never moves a student who already has one.
+    """
     if not user.email:
         return
-    now = timezone.now()
     invites = AccessInvite.objects.filter(email__iexact=user.email, is_active=True)
-    for invite in invites.select_related("tenant"):
-        joined = Membership.objects.filter(
-            tenant=invite.tenant, user=user, is_active=True
-        ).exists()
-        if (
-            invite.role == Membership.Role.STUDENT
-            and not joined
-            and not has_free_seat(invite.tenant)
-        ):
-            logger.warning("No free seat in %s for user %s", invite.tenant, user.pk)
-            continue
-        Membership.objects.update_or_create(
-            tenant=invite.tenant,
-            user=user,
-            defaults={"role": invite.role, "is_active": True, "joined_at": now},
-        )
-        if invite.accepted_by_id is None:
-            invite.accepted_by, invite.accepted_at = user, now
-            invite.save(update_fields=["accepted_by", "accepted_at", "updated_at"])
-
-
-def resolve_auth_context(user):
-    """Role + org for a signed-in user, always computed from the database."""
-    if user.is_superuser:
-        return {"role": Role.SUPER_ADMIN, "tenant_id": None, "tenant_name": ""}
-    memberships = (
-        Membership.objects.filter(user=user, is_active=True, tenant__is_active=True)
-        .select_related("tenant")
-        .order_by("-role", "created_at")  # "student" sorts after "org"
+    current = (
+        Membership.objects.filter(user=user, is_active=True)
+        .exclude(tenant__is_default=True)
+        .first()
     )
-    membership = memberships.first()
-    if membership is None:
-        return {"role": Role.STUDENT, "tenant_id": None, "tenant_name": ""}
-    role = Role.ORG if membership.role == Membership.Role.ORG else Role.STUDENT
+    # Client-side roles first ("org" sorts before "student"), then the newest.
+    for row in invites.select_related("tenant").order_by("role", "-updated_at"):
+        if current and (current.tenant_id, current.role) == (row.tenant_id, row.role):
+            _accept(row, user)
+            return
+        if current and row.role == Membership.Role.STUDENT:
+            logger.info("User %s already belongs to a client", user.pk)
+            return
+        if row.role == Membership.Role.STUDENT and not has_free_seat(row.tenant):
+            logger.warning("No free seat in %s for user %s", row.tenant, user.pk)
+            continue
+        join(user, row.tenant, row.role)
+        _accept(row, user)
+        return
+
+
+def _accept(row, user):
+    if row.accepted_by_id is None:
+        row.accepted_by, row.accepted_at = user, timezone.now()
+        row.save(update_fields=["accepted_by", "accepted_at", "updated_at"])
+
+
+def _context(role, tenant=None):
     return {
         "role": role,
-        "tenant_id": membership.tenant_id,
-        "tenant_name": membership.tenant.name,
+        "tenant_id": tenant.pk if tenant else None,
+        "tenant_name": tenant.name if tenant else "",
+        "is_default": bool(tenant and tenant.is_default),
+        "paused": bool(tenant and not tenant.is_active),
+        "color": tenant.primary_color if tenant and not tenant.is_default else "",
+        "logo": tenant.logo.name if tenant and tenant.logo else "",
+        "acting": False,
     }
+
+
+def resolve_auth_context(user, acting_client=None):
+    """Role + client for a signed-in user, always computed from the database.
+
+    Admins have no client of their own; `acting_client` is the one whose dashboard
+    they opened from the admin area.
+    """
+    if user.is_superuser:
+        tenant = Tenant.objects.filter(pk=acting_client).first()
+        return {**_context(Role.SUPER_ADMIN, tenant), "acting": bool(tenant)}
+    membership = (
+        Membership.objects.filter(user=user, is_active=True)
+        .select_related("tenant")
+        .order_by("role", "-joined_at")
+        .first()
+    )
+    if membership is None:
+        membership = join(user, default_client(), Membership.Role.STUDENT)
+    role = Role.ORG if membership.role == Membership.Role.ORG else Role.STUDENT
+    return _context(role, membership.tenant)
 
 
 def sync_auth_context(request):
     """Refresh role/org in the session and keep UserProfile.role_primary in step."""
-    context = resolve_auth_context(request.user)
+    context = resolve_auth_context(request.user, request.session.get("acting_client"))
     if request.session.get("auth_context") != context:
         request.session["auth_context"] = context
         profile = get_profile(request.user)
@@ -117,9 +140,9 @@ def home_url_for(user, context=None):
     """Role-aware landing page after sign-in."""
     context = context or resolve_auth_context(user)
     if context["role"] == Role.SUPER_ADMIN:
-        return reverse("admin:index")
+        return reverse("manage:overview")
     if context["role"] == Role.ORG:
-        return reverse("institute:console")
+        return reverse("clients:console")
     if get_profile(user).onboarded_at is None:
         return reverse("accounts:onboarding")
     return reverse("analytics:dashboard")

@@ -50,26 +50,56 @@ types first, adds reviews that are due (1, 3, 7, 14, 30 days) and chooses questi
 should get right about 70% of the time. Length and success rate are in **Practice settings**.
 Code: `analytics/adaptive.py`.
 
-## Institutes
+## Levels, stages and daily tasks
 
-Teachers invite and remove students, see each student's skills, listen to recordings and leave
-feedback. They see only work done while the student was in their institute. Seat limits and
-unlocked mocks are set in Admin → **Tenants**.
+- **Level** comes from XP. Every answer earns some; harder and better answers earn more, repeats
+  of the same question less, a full mock 100 extra.
+- **Stage** (Starter, Explorer, Builder, Climber, Challenger, Expert, Master) comes from skill:
+  overall skill, no weak section, question types tried, full mocks finished. It never goes down.
+- **Daily tasks**: three a day from the student's own gaps and assigned mocks. 30 XP each, 40 for all.
 
-## Production
+Numbers and names are at the top of `analytics/levels.py`. Everything is calculated from stored
+answers; `manage.py populate` fills it in for older results.
 
-```bash
-uv sync --extra postgres --extra server --no-dev
-export DJANGO_SETTINGS_MODULE=config.settings.prod DJANGO_SECRET_KEY=... \
-       DJANGO_ALLOWED_HOSTS=example.com DATABASE_URL=postgres://user:pass@host/db \
-       FIREBASE_PROJECT_ID=... FIREBASE_WEB_API_KEY=... FIREBASE_AUTH_DOMAIN=... FIREBASE_APP_ID=...
-uv run python manage.py migrate
-uv run python manage.py populate          # no --demo-users here
-uv run python manage.py createsuperuser
-uv run python manage.py collectstatic --noinput
-uv run gunicorn config.wsgi --workers 3   # Windows: waitress-serve config.wsgi:application
-```
+## Roles
 
-Put HTTPS in front of it: browsers only allow the microphone on secure pages. Keep the `media/`
-folder on a persistent disk, or set the `R2_*` variables. Back up the database and `media/`.
-The login rate limit counts per process unless a shared Django cache is configured.
+| Role | Who | Home | Can do |
+|------|-----|------|--------|
+| Admin | You (superuser) | `/manage/` | Add and pause clients, seats, premium mocks, client admins; open any client's dashboard; `/admin/` for questions, times and marking |
+| Client | Consultancy, school, teacher | `/client/` | Invite students, build and assign mocks, set practice rules, review answers, give feedback, export results, branding |
+| Student | Belongs to one client | `/dashboard/` | Practice, mocks, path, insights |
+
+- Someone who signs up on the website without an invitation joins the **default client** ("IELTS
+  Portal"), which you run. It can't be paused.
+- An invited person joins that client at the next sign-in. No email is sent.
+- A student has one client at a time. When access is removed they return to the default client.
+  A client sees tests only from its current students, taken while with that client.
+- Pausing a client locks out its staff and students. Nothing is deleted.
+
+What a client controls:
+
+- **Mock tests**: number of questions, minutes and difficulty for each skill. Questions can be
+  previewed, swapped, added and removed. Question sets can't be split, so the total can differ slightly.
+- **Assign**: to one student, several, or everyone, with a due date and note. A client's own mocks
+  are visible only to students who have them. **Settings** can hide ready-made mocks too.
+- **Practice rules**: difficulty range and question sets per skill, for everyone or one student.
+
+## Test and production servers
+
+`scripts/start_server.py` updates the database, loads content, collects static files and serves with
+gunicorn (waitress on Windows). `docker compose up --build` does the same with PostgreSQL.
+
+| Variable | |
+|------|------|
+| `DJANGO_SECRET_KEY` | Required. Long and random |
+| `DJANGO_ALLOWED_HOSTS` | Your domain names, comma separated |
+| `DATABASE_URL` | `postgres://user:pass@host/db`. SQLite if empty |
+| `INSECURE_HTTP=1` | Test server without HTTPS. The microphone then works only on `localhost` |
+| `PASSWORD_LOGIN=1`, `DEMO_USERS=1` | Demo logins. Test servers only |
+| `FIREBASE_*` | Google sign-in. Add your domain in Firebase → Authorized domains |
+| `PORT`, `WEB_CONCURRENCY` | Default 8000 and 3 workers |
+
+For a public site: leave out the test variables, run `manage.py createsuperuser` once, and put HTTPS
+in front (browsers allow the microphone only on secure pages). Keep `media/` on a persistent disk or
+set `R2_*`. Back up the database and `media/`. Failed sign-ins are limited per process unless a
+shared Django cache is configured.

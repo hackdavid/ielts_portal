@@ -1,0 +1,19 @@
+{% extends "app/base.html" %}
+{% block title %}Invites | {{ tenant.name }}{% endblock %}
+{% block crumbs %}{{ tenant.name }} · Invites{% endblock %}
+{% block content %}
+{% include "app/_page_head.html" with title="Invites" lead="Students join automatically when they sign in with an invited email address. You can't open tests they took before they joined." %}
+<div class="grid gap-4 lg:grid-cols-3">
+  <div class="card p-6"><p class="text-sm text-slate-500">Seats used</p><p class="mt-2 font-display text-3xl font-extrabold text-ink">{{ seats_used }}{% if tenant.seat_limit %}<span class="text-base text-slate-500"> / {{ tenant.seat_limit }}</span>{% endif %}</p><p class="mt-2 text-xs text-slate-500">{% if tenant.seat_limit %}Joined and waiting students. Write to {{ CONTACT_EMAIL }} for more.{% else %}No limit.{% endif %}</p></div>
+  <form method="post" class="card space-y-2 p-6 lg:col-span-2" data-testid="invite-form">{% csrf_token %}
+    <label class="font-semibold text-ink" for="id_emails">Student emails</label>
+    {{ form.emails }}
+    {% for e in form.emails.errors %}<p role="alert" class="text-sm text-red-700">{{ e }}</p>{% endfor %}
+    <p class="text-xs text-slate-500">Paste a column from a spreadsheet, or separate with commas. We don't send an email, so tell your students to sign in.</p>
+    <button class="btn-primary">Invite</button>
+  </form>
+</div>
+<section class="card mt-6 overflow-hidden"><h2 class="px-6 pt-6 font-display text-lg font-bold text-ink">Everyone invited</h2>
+  <ul class="mt-3 divide-y divide-slate-100 border-t border-slate-100" data-testid="invites">{% for invite in invites %}<li class="flex flex-wrap items-center gap-x-4 gap-y-2 px-6 py-3"><span class="min-w-0 flex-1 truncate text-sm font-medium text-ink">{{ invite.email }}</span>{% if invite.role == "org" %}<span class="chip-brand">Client admin</span>{% endif %}{% if invite.accepted_at %}<span class="chip-good">Joined {{ invite.accepted_at|date:"j M" }}</span>{% else %}<span class="chip-warn">Waiting for first sign-in</span>{% endif %}{% if invite.role == "student" %}<form method="post" action="{% url 'clients:revoke' invite.pk %}">{% csrf_token %}<button class="py-1.5 text-sm font-semibold text-slate-500 hover:text-red-700" aria-label="Remove access for {{ invite.email }}">Remove</button></form>{% endif %}</li>{% empty %}<li class="px-6 py-10 text-center text-sm text-slate-500">No invites yet.</li>{% endfor %}</ul></section>
+<p class="mt-4 text-sm text-slate-600">People who can open this dashboard: {% for m in org_members %}{{ m.user.profile.display_name|default:m.user.email }}{% if not forloop.last %}, {% endif %}{% empty %}none have signed in yet{% endfor %}. Ask {{ CONTACT_EMAIL }} to change them.</p>
+{% endblock %}

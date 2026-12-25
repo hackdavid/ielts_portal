@@ -139,32 +139,28 @@ class OrgAppTests(TestCase):
         self.client.force_login(self.org)
 
     def test_org_pages_render(self):
-        for name in ("institute:console", "institute:students", "institute:access"):
+        for name in ("clients:console", "clients:students", "clients:access"):
             with self.subTest(name=name):
                 page = self.client.get(reverse(name))
                 self.assertContains(page, "Acme Institute")
         self.assertContains(
-            self.client.get(reverse("institute:students")), "kid@acme.test"
+            self.client.get(reverse("clients:students")), "kid@acme.test"
         )
-        self.assertContains(
-            self.client.get(reverse("institute:access")), "new@acme.test"
-        )
+        self.assertContains(self.client.get(reverse("clients:access")), "new@acme.test")
 
     def test_student_search(self):
-        page = self.client.get(reverse("institute:students"), {"q": "nobody"})
+        page = self.client.get(reverse("clients:students"), {"q": "nobody"})
         self.assertNotContains(page, "kid@acme.test")
 
     def test_student_detail_is_scoped_to_own_org(self):
-        ok = self.client.get(
-            reverse("institute:student_detail", args=[self.student.pk])
-        )
+        ok = self.client.get(reverse("clients:student_detail", args=[self.student.pk]))
         self.assertContains(ok, "kid@acme.test")
         other = self.client.get(
-            reverse("institute:student_detail", args=[self.outsider.pk])
+            reverse("clients:student_detail", args=[self.outsider.pk])
         )
         self.assertEqual(other.status_code, 404)
 
     def test_students_cannot_open_org_pages(self):
         self.client.force_login(self.student)
-        for name in ("institute:students", "institute:access"):
+        for name in ("clients:students", "clients:access"):
             self.assertEqual(self.client.get(reverse(name)).status_code, 403)

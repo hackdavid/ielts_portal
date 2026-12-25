@@ -62,7 +62,7 @@ INSTALLED_APPS = [
     "scoring",
     "analytics",
     "plans",
-    "institute",
+    "clients",
     "pages",
     "content",
 ]

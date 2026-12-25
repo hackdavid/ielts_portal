@@ -1,0 +1,14 @@
+{% extends "app/base.html" %}
+{% block title %}Students | {{ tenant.name }}{% endblock %}
+{% block crumbs %}{{ tenant.name }} · Students{% endblock %}
+{% block content %}
+<div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+  <div><p class="eyebrow">{{ tenant.name }}</p><h1 class="mt-2 font-display text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">Students</h1></div>
+  <div class="flex w-full gap-2 sm:w-auto"><form method="get" class="flex-1 sm:w-64" role="search"><input type="search" name="q" value="{{ query }}" placeholder="Search name or email" class="field" aria-label="Search students"></form><a class="btn-primary shrink-0" href="{% url 'clients:access' %}">Invite</a></div>
+</div>
+<div class="card divide-y divide-slate-100 overflow-hidden" data-testid="students-list">
+  {% for m in students %}{% include "clients/_student_row.html" %}
+  {% empty %}<p class="px-5 py-12 text-center text-sm text-slate-500">{% if query %}No students match “{{ query }}”.{% else %}No students yet. Invited students appear here after their first sign-in.{% endif %}</p>{% endfor %}
+</div>
+{% include "clients/_pages.html" %}
+{% endblock %}

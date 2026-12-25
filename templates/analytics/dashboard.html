@@ -1,4 +1,5 @@
 {% extends "app/base.html" %}
+{% load static %}
 {% block title %}Dashboard | IELTS Portal{% endblock %}
 {% block crumbs %}Dashboard{% endblock %}
 {% block content %}
@@ -8,13 +9,14 @@
     <div class="pointer-events-none absolute inset-0 -z-10 bg-grid opacity-70"></div>
     <div class="grid gap-8 lg:grid-cols-5 lg:items-center">
       <div class="lg:col-span-2">
-        <div class="flex items-center gap-3">
-          {% if profile.avatar_url %}<img src="{{ profile.avatar_url }}" alt="" class="h-12 w-12 rounded-2xl object-cover ring-2 ring-white/20" referrerpolicy="no-referrer">
-          {% else %}<span class="grid h-12 w-12 place-items-center rounded-2xl bg-white/10 font-display text-lg font-bold ring-1 ring-white/20">{{ profile.display_name|default:user.email|first|upper }}</span>{% endif %}
-          <p class="text-sm font-semibold text-aurora-3" data-testid="student-org">{% if auth_context.tenant_name %}Student · {{ auth_context.tenant_name }}{% else %}Independent learner{% endif %}</p>
+        <p class="text-sm font-semibold text-aurora-3" data-testid="student-org">{% if auth_context.is_default %}IELTS Portal student{% else %}Student · {{ auth_context.tenant_name }}{% endif %}</p>
+        <div class="mt-4 flex items-center gap-5">
+          {% if journey %}{% include "analytics/_level.html" with j=journey %}{% endif %}
+          <div class="min-w-0"><h1 class="font-display text-2xl font-extrabold tracking-tight sm:text-3xl">Hi {{ profile.display_name|default:user.email }}</h1>
+          {% if journey %}<p class="mt-1 font-semibold text-aurora-3" data-testid="stage">{{ journey.stage }} · stage {{ journey.stage_index|add:1 }} of {{ journey.stage_count }}</p>
+          <p class="mt-1 text-sm text-slate-300">{{ journey.xp }} XP · {{ journey.left }} to level {{ journey.level|add:1 }}</p>{% endif %}</div>
         </div>
-        <h1 class="mt-5 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Hi {{ profile.display_name|default:user.email }}</h1>
-        <p class="mt-2 text-slate-300">Preparing for <strong class="text-white">{{ profile.primary_exam|default:"—" }}</strong>{% if profile.target_score %} · target <strong class="text-white">{{ profile.target_score|floatformat:"-1" }}</strong>{% endif %}</p>
+        <p class="mt-4 text-sm text-slate-300">Preparing for <strong class="text-white">{{ profile.primary_exam|default:"—" }}</strong>{% if profile.target_score %} · target <strong class="text-white">{{ profile.target_score|floatformat:"-1" }}</strong>{% endif %}</p>
       </div>
       {% if next_step %}
       <div class="card-dark p-5 sm:p-6 lg:col-span-3" data-testid="next-step">
@@ -36,7 +38,9 @@
     </div>
   </section>
 
-  {% if exam %}{% include "analytics/_smart.html" %}{% endif %}
+  {% if exam %}{% include "analytics/_today.html" %}
+  {% if feedback %}<section class="card p-6" data-testid="teacher-feedback"><h2 class="font-display text-lg font-bold text-ink">From your teacher</h2><ul class="mt-3 divide-y divide-slate-100">{% for n in feedback %}<li class="flex flex-wrap items-center gap-4 py-3"><div class="min-w-0 flex-1"><p class="text-sm text-ink">{{ n.body|truncatechars:200 }}</p><p class="mt-0.5 text-xs text-slate-500">{{ n.author.profile.display_name|default:"Teacher" }} · {{ n.attempt.pack.title|default:"Practice" }} · {{ n.created_at|date:"j M" }}</p></div><a class="btn-ghost px-3 py-1.5" href="{% url 'attempts:review' n.attempt_id %}">Open review</a></li>{% endfor %}</ul></section>{% endif %}
+  {% include "analytics/_smart.html" %}{% endif %}
 
   {# ---------- Stats ---------- #}
   <section class="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -77,21 +81,19 @@
     </div>
     <div data-animate class="card flex flex-col p-6 lg:col-span-2">
       <div class="flex items-baseline justify-between"><h2 class="font-display text-lg font-bold text-ink">Progress</h2><a class="text-sm font-semibold text-brand hover:underline" href="{% url 'analytics:insights' %}">Full insights</a></div>
-      {% if skills.trend %}
-      <svg viewBox="0 0 120 40" class="mt-5 h-28 w-full overflow-visible" preserveAspectRatio="none" aria-label="Overall score trend">
-        <defs><linearGradient id="trend-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6d5dfc" stop-opacity=".25"/><stop offset="1" stop-color="#6d5dfc" stop-opacity="0"/></linearGradient></defs>
-        <polygon points="{{ skills.trend.area }}" fill="url(#trend-fill)"/>
-        <polyline points="{{ skills.trend.points }}" fill="none" stroke="#6d5dfc" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
-      </svg>
-      <p class="mt-3 text-sm text-slate-500">Overall score across your recent scored attempts, oldest to newest.</p>
-      {% else %}
-      <div class="mt-5 flex flex-1 flex-col items-center justify-center rounded-xl bg-slate-50 p-6 text-center">
-        <span class="grid h-11 w-11 place-items-center rounded-xl bg-brand/10 text-brand">{% include "components/icon.html" with name="trend" %}</span>
-        <p class="mt-3 text-sm text-slate-500">Score two attempts to see your trend line.</p>
-      </div>
-      {% endif %}
+      {% if graph.count > 1 %}<p class="mt-1 text-sm text-slate-500">Skill out of 100 on each study day</p>
+      <div class="relative mt-4 h-52"><canvas data-chart="graph-data" role="img" aria-label="Skill in each section by study day. The Insights page has the same data as a table."></canvas></div>{{ graph|json_script:"graph-data" }}
+      <script defer src="{% static 'vendor/chart.umd.js' %}"></script><script defer src="{% static 'js/insights.js' %}"></script>{% endif %}
+      <p class="mt-4 text-sm text-slate-500">XP in the last 14 days</p>
+      <div class="mt-auto pt-6">{% include "analytics/_bars.html" with rows=xp_days unit=" XP" label="XP per day" %}</div>
     </div>
   </section>
+  {% if suggestions %}
+  <section data-animate data-testid="suggestions">
+    <h2 class="font-display text-xl font-bold text-ink">Suggestions for you</h2>
+    <div class="mt-4 grid gap-4 md:grid-cols-3">{% for s in suggestions %}<div class="card flex flex-col p-5"><p class="font-semibold text-ink">{{ s.title }}</p><p class="mt-2 text-sm text-slate-600">{{ s.text }}</p><a class="mt-auto pt-4 text-sm font-semibold text-brand hover:underline" href="{{ s.url }}">{{ s.cta }}</a></div>{% endfor %}</div>
+  </section>
+  {% endif %}
   {% endif %}
 
   {# ---------- Continue / recent ---------- #}

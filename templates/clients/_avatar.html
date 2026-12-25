@@ -1,0 +1,2 @@
+{% if u.profile.avatar_url %}<img src="{{ u.profile.avatar_url }}" alt="" class="h-10 w-10 shrink-0 rounded-xl object-cover" referrerpolicy="no-referrer">
+{% else %}<span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand/10 font-display font-bold text-brand" aria-hidden="true">{{ u.profile.display_name|default:u.email|default:u.username|first|upper }}</span>{% endif %}

@@ -5,6 +5,7 @@ from . import views
 app_name = "accounts"
 
 urlpatterns = [
+    path("accounts/paused/", views.PausedView.as_view(), name="paused"),
     path(
         "accounts/login/password/",
         views.PasswordLoginView.as_view(),

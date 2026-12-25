@@ -1,0 +1,5 @@
+{# Level ring: XP inside the current level. #}
+<div class="relative grid h-28 w-28 shrink-0 place-items-center" role="img" aria-label="Level {{ j.level }}, {{ j.pct }}% of the way to the next level">
+  <svg viewBox="0 0 100 100" class="absolute inset-0 -rotate-90" aria-hidden="true"><circle cx="50" cy="50" r="44" fill="none" stroke="currentColor" stroke-opacity=".15" stroke-width="8"/><circle cx="50" cy="50" r="44" fill="none" stroke="var(--color-aurora-3)" stroke-width="8" stroke-linecap="round" pathLength="100" stroke-dasharray="{{ j.pct }} 100"/></svg>
+  <div class="text-center"><p class="text-[10px] font-semibold tracking-[0.14em] uppercase opacity-70">Level</p><p class="font-display text-4xl leading-none font-extrabold" data-testid="level">{{ j.level }}</p></div>
+</div>

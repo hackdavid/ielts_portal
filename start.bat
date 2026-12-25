@@ -23,14 +23,15 @@ exit /b 1
 echo Checking packages. The first run can take a few minutes...
 "%UV%" sync --frozen
 if errorlevel 1 goto failed
-"%UV%" run --no-sync python manage.py migrate --noinput
+"%UV%" run --no-sync python scripts/setup_demo_data.py
 if errorlevel 1 goto failed
 
 echo.
 echo   Open:     %URL%
 echo   Student:  student / student12345
 echo   PTE:      learner / learner12345
-echo   Teacher:  teacher / teacher12345
+echo   History:  anjali  / anjali12345
+echo   Client:   teacher / teacher12345
 echo   Admin:    admin   / admin12345
 echo.
 echo   Keep this window open while you test. Press Ctrl+C to stop.

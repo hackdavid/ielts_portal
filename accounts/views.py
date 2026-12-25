@@ -4,6 +4,7 @@ import logging
 from django.conf import settings
 from django.contrib.auth import login, logout
 from django.contrib.auth.forms import AuthenticationForm
+from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.cache import cache
 from django.http import Http404, JsonResponse
 from django.shortcuts import redirect
@@ -30,15 +31,22 @@ def _safe_next(request, url):
     return None
 
 
-def _rate_limited(request):
-    key = f"firebase-login:{request.META.get('REMOTE_ADDR', '')}"
+def _attempt_key(request, account=""):
+    account = account.strip().lower()[:80].encode().hex()
+    return f"login-failures:{request.META.get('REMOTE_ADDR', '')}:{account}"
+
+
+def _rate_limited(key):
+    """Only failed sign-ins count, so a whole class can sign in from one network."""
+    return cache.get(key, 0) >= settings.FIREBASE_LOGIN_RATE_LIMIT_PER_MINUTE
+
+
+def _count_failure(key):
     cache.add(key, 0, timeout=60)
     try:
-        count = cache.incr(key)
-    except ValueError:
+        cache.incr(key)
+    except ValueError:  # expired in between
         cache.set(key, 1, timeout=60)
-        count = 1
-    return count > settings.FIREBASE_LOGIN_RATE_LIMIT_PER_MINUTE
 
 
 class LoginView(TemplateView):
@@ -72,10 +80,12 @@ class PasswordLoginView(LoginView):
         if not settings.PASSWORD_LOGIN:
             raise Http404
         form = AuthenticationForm(request, data=request.POST)
-        if _rate_limited(request):
+        key = _attempt_key(request, request.POST.get("username", ""))
+        if _rate_limited(key):
             form.is_valid()
             form.add_error(None, "Too many attempts. Try again in a minute.")
         if not form.is_valid():
+            _count_failure(key)
             context = self.get_context_data(password_form=form)
             return self.render_to_response(context, status=400)
         login(request, form.get_user())
@@ -83,6 +93,17 @@ class PasswordLoginView(LoginView):
         return redirect(
             target or home_url_for(request.user, sync_auth_context(request))
         )
+
+
+class PausedView(LoginRequiredMixin, TemplateView):
+    """Shown to everyone in a client whose access the admin has paused."""
+
+    template_name = "accounts/paused.html"
+
+    def get(self, request, *args, **kwargs):
+        if not (request.auth_context or {}).get("paused"):
+            return redirect("accounts:home")
+        return super().get(request, *args, **kwargs)
 
 
 class RegisterView(RedirectView):
@@ -97,7 +118,8 @@ class HomeRedirectView(RoleRequiredMixin, RedirectView):
 
 @require_POST
 def firebase_login(request):
-    if _rate_limited(request):
+    key = _attempt_key(request)
+    if _rate_limited(key):
         return JsonResponse(
             {"error": "Too many sign-in attempts. Try again in a minute."}, status=429
         )
@@ -114,6 +136,7 @@ def firebase_login(request):
         user = user_from_claims(claims, email)
     except FirebaseAuthError as exc:
         logger.warning("Firebase sign-in rejected: %s", exc)
+        _count_failure(key)
         return JsonResponse({"error": str(exc)}, status=401)
 
     login(request, user, backend="django.contrib.auth.backends.ModelBackend")

@@ -1,0 +1,17 @@
+{% extends "app/base.html" %}
+{% block title %}Clients | Admin{% endblock %}
+{% block crumbs %}Admin · Clients{% endblock %}
+{% block content %}
+<div class="mb-8 flex flex-wrap items-end justify-between gap-4"><h1 class="font-display text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">Clients</h1><a class="btn-primary" href="{% url 'manage:onboard' %}" data-testid="add-client">Add a client</a></div>
+<section class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+  <div class="card p-5"><p class="text-sm text-slate-500">Clients</p><p class="mt-2 font-display text-3xl font-extrabold text-ink">{{ client_count }}</p></div>
+  <div class="card p-5"><p class="text-sm text-slate-500">Students</p><p class="mt-2 font-display text-3xl font-extrabold text-ink">{{ student_count }}</p><p class="text-xs text-slate-500">{{ direct_count }} from the website</p></div>
+  <div class="card p-5"><p class="text-sm text-slate-500">Active this week</p><p class="mt-2 font-display text-3xl font-extrabold text-ink">{{ active_count }}</p></div>
+  <div class="card p-5"><p class="text-sm text-slate-500">Tests this week</p><p class="mt-2 font-display text-3xl font-extrabold text-ink">{{ week_total }}</p>{% if failed %}<a class="text-xs font-semibold text-red-700 hover:underline" href="{% url 'admin:attempts_attempt_changelist' %}?status__exact=failed">{{ failed }} could not be marked</a>{% endif %}</div>
+</section>
+<section class="card mt-6 overflow-hidden"><form method="get" class="p-4" role="search"><input type="search" name="q" value="{{ query }}" class="field sm:max-w-xs" placeholder="Search clients" aria-label="Search clients"></form>
+  <ul class="divide-y divide-slate-100 border-t border-slate-100" data-testid="clients">{% for c in clients %}<li class="flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-4" data-testid="client-row"><span class="min-w-0 flex-1 basis-full sm:basis-0"><a class="block truncate font-semibold text-ink hover:text-brand" href="{% url 'manage:client' c.pk %}">{{ c.name }}</a><span class="flex flex-wrap items-center gap-2 text-xs text-slate-500">{% if c.is_default %}<span class="chip-brand">Default: website students</span>{% else %}{{ c.get_kind_display }}{% endif %}{% if not c.is_active %}<span class="chip-warn">Paused</span>{% endif %}</span></span>
+    <dl class="flex gap-6 text-center text-xs text-slate-500"><div><dd class="text-base font-bold text-ink">{{ c.student_total }}{% if c.seat_limit %}<span class="font-normal text-slate-500">/{{ c.seat_limit }}</span>{% endif %}</dd><dt>students</dt></div><div><dd class="text-base font-bold text-ink">{{ c.usage.week }}</dd><dt>this week</dt></div><div class="hidden sm:block"><dd class="text-base font-bold text-ink">{% if c.usage.last %}{{ c.usage.last|date:"j M" }}{% else %}–{% endif %}</dd><dt>last test</dt></div></dl>
+    <form method="post" class="ml-auto" action="{% url 'manage:open' c.pk %}">{% csrf_token %}<button class="btn-ghost px-3 py-1.5" aria-label="Open the dashboard of {{ c.name }}">Open dashboard</button></form></li>{% empty %}<li class="px-5 py-10 text-center text-sm text-slate-500">No client matches.</li>{% endfor %}</ul></section>
+<section class="card mt-6 p-6"><h2 class="font-display text-lg font-bold text-ink">Tests finished, all clients, last 14 days</h2><div class="mt-8">{% include "clients/_activity.html" %}</div></section>
+{% endblock %}

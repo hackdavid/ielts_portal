@@ -1,4 +1,4 @@
-<section data-animate class="card p-6" data-testid="smart-practice">
+<section data-animate id="smart" class="card scroll-mt-20 p-6" data-testid="smart-practice">
   <div class="grid gap-6 lg:grid-cols-[1.2fr_1fr]">
     <div>
       <p class="flex items-center gap-2 text-xs font-semibold tracking-wide text-brand uppercase">{% include "components/icon.html" with name="route" cls="h-4 w-4" %}Smart practice</p>
@@ -7,7 +7,7 @@
       {% if smart.open %}<a class="btn-primary btn-lg mt-5" href="{% url 'attempts:play' smart.open.pk %}" data-testid="smart-resume">Resume session</a>
       {% else %}
       <form method="post" action="{% url 'analytics:smart_start' %}" class="mt-5 flex flex-wrap items-end gap-3">{% csrf_token %}<input type="hidden" name="exam" value="{{ exam.slug }}">
-        <label class="block text-xs font-semibold text-slate-500">Length<select name="minutes" class="field mt-1 block w-32">{% for m in smart.minutes %}<option value="{{ m }}"{% if m == smart.default %} selected{% endif %}>{{ m }} min</option>{% endfor %}</select></label>
+        {% if smart.fixed %}<p class="w-full text-sm font-medium text-ink">{{ auth_context.tenant_name }} set {{ smart.fixed }} question sets per session{% if smart.rule.limits_level %}, difficulty {{ smart.rule.min_level }}–{{ smart.rule.max_level }}{% endif %}.</p>{% else %}<label class="block text-xs font-semibold text-slate-500">Length<select name="minutes" class="field mt-1 block w-32">{% for m in smart.minutes %}<option value="{{ m }}"{% if m == smart.default %} selected{% endif %}>{{ m }} min</option>{% endfor %}</select></label>{% endif %}
         <label class="block text-xs font-semibold text-slate-500">Skill<select name="section" class="field mt-1 block w-40"><option value="">All skills</option>{% for s in smart.overview.sections %}<option value="{{ s.code }}">{{ s.label }}</option>{% endfor %}</select></label>
         <button class="btn-primary h-[42px]" data-testid="smart-start">{% include "components/icon.html" with name="play" cls="h-4 w-4" %}Start</button>
       </form>{% endif %}

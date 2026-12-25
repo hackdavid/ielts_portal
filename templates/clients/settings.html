@@ -1,0 +1,15 @@
+{% extends "app/base.html" %}
+{% load guide %}
+{% block title %}Settings | {{ tenant.name }}{% endblock %}
+{% block crumbs %}{{ tenant.name }} · Settings{% endblock %}
+{% block content %}
+{% include "app/_page_head.html" with title="Settings" %}
+<div class="grid items-start gap-6 lg:grid-cols-2">
+  <section class="card scroll-mt-20 p-6" id="practice"><h2 class="font-display text-lg font-bold text-ink">Practice rules</h2><p class="mt-1 mb-4 text-sm text-slate-500">The default for all your students. You can set different rules on a student's page.</p>{% url 'clients:default_rule' as rule_url %}{% include "clients/_rule_form.html" with action=rule_url %}</section>
+  <form method="post" enctype="multipart/form-data" class="card space-y-5 p-6" data-testid="client-settings">{% csrf_token %}
+    <h2 class="font-display text-lg font-bold text-ink">Mocks and branding</h2>
+    <fieldset><legend class="text-sm font-semibold text-ink">Which mocks can students see?</legend><div class="mt-2 space-y-2">{% for r in form.mock_access %}<label class="flex items-center gap-2 text-sm">{{ r.tag }}{{ r.choice_label }}</label>{% endfor %}</div></fieldset>
+    {% include "clients/_fields.html" with names="name primary_color logo contact_name contact_email contact_phone" %}
+    <button class="btn-primary">Save settings</button></form>
+</div>
+{% endblock %}

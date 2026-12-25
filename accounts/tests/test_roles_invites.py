@@ -10,6 +10,7 @@ from django.utils import timezone
 
 from accounts.models import Role
 from tenancy.models import AccessInvite, Membership, Tenant
+from tenancy.services import default_client
 
 User = get_user_model()
 
@@ -47,15 +48,15 @@ class RoleAndInviteTests(TestCase):
                 self.client.logout()
                 response = google_login(self.client, email)
                 self.assertEqual(
-                    response.json()["redirect"], reverse("institute:console")
+                    response.json()["redirect"], reverse("clients:console")
                 )
                 self.assertEqual(self.client.session["auth_context"]["role"], Role.ORG)
                 self.assertEqual(
                     self.client.session["auth_context"]["tenant_name"], "Acme Institute"
                 )
-                page = self.client.get(reverse("institute:console"))
+                page = self.client.get(reverse("clients:console"))
                 self.assertContains(page, "Acme Institute")
-                self.assertContains(page, "Org · Acme Institute")
+                self.assertContains(page, "Client · Acme Institute")
         invite = AccessInvite.objects.get(email="owner@acme.com")
         self.assertIsNotNone(invite.accepted_at)
         self.assertEqual(
@@ -75,16 +76,16 @@ class RoleAndInviteTests(TestCase):
         user.profile.save()
         page = self.client.get(reverse("analytics:dashboard"))
         self.assertContains(page, "Student · Acme Institute")
-        self.assertEqual(self.client.get(reverse("institute:console")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("clients:console")).status_code, 403)
 
-    def test_uninvited_user_is_default_independent_student(self):
+    def test_uninvited_user_joins_the_default_client(self):
         google_login(self.client, "solo@gmail.com")
         context = self.client.session["auth_context"]
-        self.assertEqual(
-            context, {"role": "student", "tenant_id": None, "tenant_name": ""}
-        )
-        self.assertFalse(Membership.objects.exists())
-        self.assertEqual(self.client.get(reverse("institute:console")).status_code, 403)
+        self.assertEqual(context["role"], "student")
+        self.assertTrue(context["is_default"])
+        member = Membership.objects.get()
+        self.assertEqual((member.tenant, member.role), (default_client(), "student"))
+        self.assertEqual(self.client.get(reverse("clients:console")).status_code, 403)
 
     def test_invite_added_after_signup_applies_without_relogin(self):
         google_login(self.client, "late@acme.com")
@@ -92,13 +93,13 @@ class RoleAndInviteTests(TestCase):
         self.assertEqual(
             self.client.get(reverse("accounts:me")).json()["role"], Role.ORG
         )
-        self.assertEqual(self.client.get(reverse("institute:console")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("clients:console")).status_code, 200)
 
     def test_backend_revocation_is_enforced_on_next_request(self):
         AccessInvite.objects.create(tenant=self.org, email="boss@acme.com", role="org")
         google_login(self.client, "boss@acme.com")
         Membership.objects.filter(user__email="boss@acme.com").update(is_active=False)
-        self.assertEqual(self.client.get(reverse("institute:console")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("clients:console")).status_code, 403)
         self.assertEqual(self.client.session["auth_context"]["role"], Role.STUDENT)
         User.objects.filter(email="boss@acme.com").update(is_active=False)
         response = self.client.get(reverse("analytics:dashboard"))
@@ -112,21 +113,27 @@ class RoleAndInviteTests(TestCase):
         AccessInvite.objects.create(tenant=self.org, email="o@acme.com", role="org")
         google_login(self.client, "o@acme.com")
         Tenant.objects.filter(pk=self.org.pk).update(is_active=False)
-        self.assertEqual(self.client.get(reverse("institute:console")).status_code, 403)
+        paused = reverse("accounts:paused")
+        self.assertRedirects(
+            self.client.get(reverse("clients:console")),
+            paused,
+            fetch_redirect_response=False,
+        )
+        self.assertContains(self.client.get(paused), "paused")
 
-    def test_superuser_goes_to_django_admin(self):
+    def test_superuser_goes_to_the_admin_area(self):
         User.objects.create_superuser("root", "root@example.com", "pw")
         response = google_login(self.client, "root@example.com")
-        self.assertEqual(response.json()["redirect"], reverse("admin:index"))
+        self.assertEqual(response.json()["redirect"], reverse("manage:overview"))
         self.assertEqual(self.client.get(reverse("admin:index")).status_code, 200)
         self.assertRedirects(
             self.client.get(reverse("analytics:dashboard")),
-            reverse("admin:index"),
+            reverse("manage:overview"),
             fetch_redirect_response=False,
         )
 
     def test_anonymous_redirected_and_authenticated_pages_not_cached(self):
-        for name in ("analytics:dashboard", "accounts:onboarding", "institute:console"):
+        for name in ("analytics:dashboard", "accounts:onboarding", "clients:console"):
             with self.subTest(name):
                 response = self.client.get(reverse(name))
                 self.assertEqual(response.status_code, 302)
