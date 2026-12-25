@@ -223,7 +223,8 @@
   @apply rounded-xl border border-slate-300 bg-white px-3 py-2 text-[1em] shadow-sm transition focus:border-brand focus:ring-4 focus:ring-brand/15 focus:outline-none;
 }
 @utility exam-option {
-  @apply flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 transition hover:border-slate-400 has-[:checked]:border-ink has-[:checked]:bg-slate-50 has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-brand/20;
+  /* relative: keeps the hidden input inside, so focusing it can't scroll the page. */
+  @apply relative flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 transition hover:border-slate-400 has-[:checked]:border-ink has-[:checked]:bg-slate-50 has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-brand/20;
 }
 @utility exam-option-mark {
   @apply grid h-5 w-5 shrink-0 place-items-center border-2 border-slate-300 bg-white transition peer-checked:border-ink peer-checked:bg-ink peer-checked:shadow-[inset_0_0_0_3px_white];
@@ -258,7 +259,7 @@
   .exam-divider:hover, .exam-divider:active { background: color-mix(in srgb, var(--brand) 25%, white); }
   @media (min-width: 1024px) {
     .exam-split { grid-template-columns: var(--split, 50%) 10px minmax(0, 1fr); }
-    .exam-pane { overflow-y: auto; padding: 1.75rem 2rem 3rem; }
+    .exam-pane { position: relative; overflow-y: auto; padding: 1.75rem 2rem 3rem; }
     .exam-split > .exam-pane, .exam-single { min-height: 0; height: 100%; }
     .exam-stage > form { position: absolute; inset: 0; }
   }
